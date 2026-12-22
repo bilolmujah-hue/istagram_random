@@ -134,11 +134,11 @@ class JobManager:
             return None
         part = next((p for p in parts if p["lane"] == "likes"), None)
         try:
-            async with asyncio.timeout(min(left - 10, 60)), self._remote:
+            async with asyncio.timeout(left - 10), self._remote:
                 if part is None:
                     part = {"lane": "likes", "limit": 1}
                     parts.append(part)
-                    remote = await self.backup.start(Query(run.url, 1), 60)
+                    remote = await self.backup.start(Query(run.url, 1), 120)
                     part.update(id=remote.run_id, dataset=remote.dataset_id)
                     await self._update(run.id, parts=list(parts))
                 if not part.get("id"):

@@ -64,6 +64,16 @@ async def test_spammer_does_not_eat_the_budget(provider, monkeypatch):
     assert sum(i.username == "spamchi" for i in r.items) < 150
 
 
+async def test_crowded_post_moves_on_from_where_it_stopped(provider, monkeypatch):
+    """Har 100 kommentda yangi spamchi: so'rovlar boshidan emas, to'xtagan joyidan davom etadi."""
+    post = [comment(i, f"u{i}" if i % 10 == 0 else f"spam{i // 100}", age_minutes=i * 5) for i in range(6000)]
+    monkeypatch.setattr(provider, "_post", lambda code: post)
+    c, r = await collect(provider, "WARPOST2", budget=1200)
+    assert r.paid <= 1200 and r.people > 150 and r.days >= 3
+    newest = [q.older for q in provider.queries if q.older is None or q.older > datetime.now(UTC) - timedelta(minutes=100)]
+    assert newest.count(None) == 1  # tepadan faqat bir marta
+
+
 async def test_fewer_than_target(provider):
     c, r = await collect(provider, "NORMALPOST1")
     assert r.people == len({i.owner_id for i in r.items}) < 468 and len(r.items) == 468

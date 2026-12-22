@@ -3,8 +3,10 @@
 Instagram kommentlarni faqat yangisidan eskisiga beradi, actor esa har so'rovda boshidan o'qiydi: o'qish bepul,
 faqat berilgan komment pullik. Shuning uchun:
   1. Qisqa "newest" so'rovlar ko'p yozadiganlarni topadi, keyingi so'rovlar ularni excludeUsernames bilan bepul o'tkazadi.
-  2. Katta postda post davrining eskiroq bo'laklari parallel o'qiladi. Ular ko'p emas: parallel run'lar bir-birini
-     sekinlashtiradi, 12 000 komment chuqurlikka yetish esa yolg'iz run'da ham ~105 soniya.
+  2. Katta postda bir necha vaqt bo'lagi parallel o'qiladi va har biri oldingi so'rov to'xtagan joydan davom etadi.
+     Har xil odam yozgan postda bo'laklar butun davrga teng tarqaladi. Bir necha kishi yozib tashlagan postda esa
+     yaqin vaqtga zichroq: parallel run'lar bir-birini sekinlashtiradi (jami ~150 komment/s), 12 000 komment
+     chuqurlikka yetish yolg'iz run'da ham ~105 soniya, shuning uchun uchta chuqur so'rov hamma vaqtni yeb qo'yadi.
   3. Kichik postda hamma ochiq komment bitta so'rovda olinadi.
 """
 
@@ -25,7 +27,10 @@ LANES = 3
 # Post davrining bo'laklari (0 - hozir, 1 - post chiqqan payt), ochilish tartibida: o'rtasi, yangisi, eskisi...
 SLICES = ((1 / 4, 3 / 8), (1 / 16, 1 / 8), (1 / 2, 3 / 4), (1 / 8, 1 / 4), (3 / 8, 1 / 2), (3 / 4, 1))
 NEWEST_SHARE = 0.4
-WARM_SECONDS = 30
+# Ko'p yozilgan post: (davr ulushi, birinchi so'rov chegarasi). 35 kunlik postda ~3 soat, 13 soat, 2 kun oldin
+CROWDED = ((1 / 256, 60), (1 / 64, 100), (1 / 16, 250))
+WARM_SECONDS, WARM_ROUNDS = 20, 3
+DIVERSE = 0.5  # bitta pullik kommentga shuncha yangi odam chiqsa, post har xil odamli
 MARGIN = 8.0  # bundan kam vaqt qolsa yangi so'rov ochilmaydi
 STALE = 24  # ketma-ket shuncha pullik komment yangi odam bermasa, so'rov to'xtatiladi
 
@@ -42,6 +47,7 @@ class Lane:
     people: int = 0
     gain: float = 1.0  # oxirgi so'rovda bitta pullik kommentga to'g'ri kelgan yangi odam
     took: float = 0.0
+    pace: float = 0.0  # oxirgi so'rovda soniyasiga yangi odam
     empty: int = 0  # ketma-ket "boshqa komment yo'q" javoblari
     active: bool = False
     done: bool = False
@@ -125,19 +131,27 @@ class Collector:
         if self.total is not None and self.total <= room:
             self.full = True
             self.newest.limit = max(1, room)
+            self.newest.older = None  # hammasi boshidan, hech kim chiqarilmasdan olinadi
             return True
         # Avval ko'p yozadiganlarni topamiz: chuqur so'rovlar uzoq, ularni keyin tuzatib bo'lmaydi
         warm = time.monotonic() - self.started > WARM_SECONDS
-        if not warm and self.newest.rounds < 6 and self.newest.gain < 0.3:
+        gain = len(self.people) / max(1, self.paid)  # bitta pullik kommentga nechta yangi odam
+        if not warm and self.newest.rounds < WARM_ROUNDS and gain < DIVERSE:
             return False
         born = self.provider.born(self.url)
         now = datetime.now(UTC)
         if not born or now - born < timedelta(hours=6):
             return True
+        if gain < DIVERSE:
+            starts = [now - (now - born) * start for start, _ in CROWDED]
+            self.newest.newer = starts[0]
+            for i, (start, limit) in enumerate(CROWDED):
+                newer = starts[i + 1] if i + 1 < len(starts) else None
+                self.lanes.append(Lane(f"{start:g}", limit, newer, starts[i], start))
+            return True
         self.newest.quota = math.ceil(self.target * NEWEST_SHARE)
         quota = math.ceil(self.target * (1 - NEWEST_SHARE) / len(SLICES))
-        # Har xil odam yozgan postda ulushi yetarli; bir necha kishi yozib tashlaganida ko'proq o'qiladi
-        limit = max(SMALL, math.ceil(quota * min(2.5, 1.1 / max(0.01, self.newest.gain))))
+        limit = max(SMALL, math.ceil(quota * min(2.5, 1.1 / gain)))
         for start, end in SLICES:
             newer = now - (now - born) * end if end < 1 else None
             self.lanes.append(Lane(f"{start:g}", limit, newer, now - (now - born) * start, start, quota))
@@ -158,7 +172,8 @@ class Collector:
         waiting = any(not lane.done and lane.people < lane.quota for lane in self.lanes if lane.active or lane in ready)
         if waiting and self.left > 60:
             ready = [lane for lane in ready if lane.people < lane.quota]
-        return min(ready, key=lambda lane: (lane.rounds, -lane.gain), default=None)
+        # Avval ochilmaganlari, keyin soniyasiga eng ko'p yangi odam beradigani
+        return min(ready, key=lambda lane: (lane.rounds > 0, -lane.pace, lane.start if self.newest.quota == 0 else 0), default=None)
 
     # --- bitta pullik so'rov ---
 
@@ -207,7 +222,7 @@ class Collector:
                     remote = await self.provider.get(part["id"])
                 while True:
                     running = remote.state == "running"
-                    if running and (self.halt or self.left <= 0 or (stale >= STALE and self._repeatable(lane, begun))):
+                    if running and (self.halt or self.left <= 0 or (stale >= self._patience(begun) and self._repeatable(lane, begun))):
                         await self.provider.abort(remote.run_id)
                         await asyncio.sleep(min(1.5, self.provider.poll_interval))
                         running = False
@@ -218,6 +233,9 @@ class Collector:
                         items, count = await self.provider.items(part["dataset"], read)
                         read += count
                         got = self._take(items, lane)
+                        times = [i.posted_at for i in items if i.posted_at]
+                        if times and not self.full:  # keyingi so'rov shu yerdan davom etadi
+                            lane.older = min(times) if lane.older is None else min(lane.older, *times)
                         people += got
                         stale = 0 if got else stale + count
                         await self._report()
@@ -243,6 +261,11 @@ class Collector:
             self.reserved -= limit
             self.paid += min(read, limit)
 
+    @staticmethod
+    def _patience(begun: float) -> float:
+        """Chuqurga yetib borish uzoq bo'lsa, qaytadan boshlagandan ko'ra biroz ortiqcha to'lash foydali."""
+        return STALE + (time.monotonic() - begun)
+
     def _repeatable(self, lane: Lane, begun: float) -> bool:
         return not self.full and (time.monotonic() - begun) * 1.3 < self.left - 10
 
@@ -250,10 +273,12 @@ class Collector:
         self, lane: Lane, remote: RemoteRun, limit: int, read: int, people: int, aborted: bool, took: float
     ) -> None:
         lane.gain = people / read if read else 0.0
+        lane.pace = people / max(took, 0.01)
         if aborted or read >= limit:
             lane.empty = 0
-            if lane is self.newest and not self.full:
-                lane.limit = min(BIG, lane.limit * 2) if lane.gain >= 0.4 else SMALL
+            if not self.full and (lane is self.newest or not lane.quota):
+                base = SMALL if took < 20 else 100 if took < 60 else 250
+                lane.limit = max(base, min(BIG, lane.limit * 2)) if lane.gain >= 0.4 else base
             return
         if remote.state != "succeeded":
             lane.done = not read
@@ -266,7 +291,7 @@ class Collector:
                 other.done |= other.start >= lane.start
         if whole or lane.empty >= (4 if (self.total or 0) > 2000 and took < 10 else 2):
             lane.done = True
-            if lane is self.newest:  # filtrsiz so'rovda yangi odam yo'q: boshqa yo'laklarda ham bo'lmaydi
+            if whole or all(other.done for other in self.lanes):
                 self.exhausted = self.halt = True
 
     async def _save_parts(self) -> None:
