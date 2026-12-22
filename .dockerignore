@@ -1,0 +1,10 @@
+.git
+.venv
+web/node_modules
+web/dist
+.pgdata
+.env
+.env.*
+tests
+PROMPT.md
+**/__pycache__

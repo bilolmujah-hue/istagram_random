@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+.pgdata/
+*.log
+*.pem
+*.key
+.DS_Store
