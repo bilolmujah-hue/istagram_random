@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/* Lojuvard koshin, za'faron va feruza */
+:root {
+  --bg: #0a1240;
+  --bg-lift: #1b2f8f;
+  --surface: #141f5e;
+  --surface-2: #1e2c7a;
+  --line: rgb(140 160 255 / 0.18);
+  --ink: #f0f4ff;
+  --muted: #a9b7ea;
+  --saffron: #ffb726;
+  --saffron-deep: #c47a00;
+  --saffron-ink: #ffc95c;
+  --turquoise: #26d0ce;
+  --turquoise-ink: #5be3e0;
+  --danger: #ff8f8f;
+  --night: #0a1240;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #e4ebfb;
+  --bg-lift: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #edf2ff;
+  --line: rgb(20 40 130 / 0.14);
+  --ink: #0b1444;
+  --muted: #4c5b8f;
+  --saffron-ink: #8f5400;
+  --turquoise-ink: #00777a;
+  --danger: #b3261e;
+  color-scheme: light;
+}
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-saffron: var(--saffron);
+  --color-saffron-ink: var(--saffron-ink);
+  --color-turquoise: var(--turquoise);
+  --color-turquoise-ink: var(--turquoise-ink);
+  --color-danger: var(--danger);
+  --color-night: var(--night);
+  --font-display: "Unbounded Variable", sans-serif;
+  --font-sans: "Onest Variable", system-ui, sans-serif;
+}
+@layer base {
+  html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100svh; color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.45;
+    overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -2;
+    background: radial-gradient(120% 62% at 50% 16%, var(--bg-lift), transparent 72%), var(--bg);
+  }
+  [data-flat] body::before { background: var(--bg); }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 3px solid var(--turquoise); outline-offset: 2px; }
+  input { font-size: 16px; }
+}
+@layer components {
+  .page {
+    position: relative; max-width: 560px; margin: 0 auto; min-height: 100svh; padding-inline: 20px;
+    padding-top: calc(16px + var(--safe-top)); padding-bottom: calc(28px + var(--safe-bottom));
+    display: flex; flex-direction: column;
+  }
+  /* Bosiladigan, qalin tugma: lotereya apparatidagi kabi */
+  .key {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 10px 22px;
+    border-radius: 20px; font-weight: 700; font-size: 17px; text-align: center; transition: transform 0.09s, box-shadow 0.09s;
+    background: var(--surface-2); color: var(--ink);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 4px 0 color-mix(in srgb, var(--surface-2) 60%, var(--night));
+  }
+  .key:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 0 var(--night); }
+  .key:disabled { opacity: 0.5; }
+  .key-main {
+    background: linear-gradient(#ffcb5e, var(--saffron) 55%); color: var(--night); min-height: 60px;
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.5), 0 5px 0 var(--saffron-deep), 0 16px 30px -10px rgb(255 170 20 / 0.45);
+  }
+  .key-main:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.5), 0 1px 0 var(--saffron-deep); }
+  .link { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--turquoise-ink); }
+  .field {
+    width: 100%; min-height: 52px; padding: 0 16px; border-radius: 16px; background: var(--surface); color: var(--ink);
+    border: 1.5px solid var(--line);
+  }
+  .field::placeholder { color: var(--muted); }
+  .field:focus { outline: none; border-color: var(--turquoise); }
+  .rows > * + * { border-top: 1px solid var(--line); }
+  .clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .skeleton { border-radius: 14px; background: linear-gradient(100deg, var(--surface) 35%, var(--surface-2) 50%, var(--surface) 65%) 0 0 / 220% 100%; animation: sweep 1.3s linear infinite; }
+}
+:root {
+  --safe-top: calc(max(env(safe-area-inset-top), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));
+}
+@keyframes sweep { to { background-position: -220% 0; } }
+@keyframes tumble { 0% { transform: translate(0, 0); } 30% { transform: translate(var(--dx), var(--dy)); } 65% { transform: translate(calc(var(--dx) * -0.7), calc(var(--dy) * 0.5)); } 100% { transform: translate(0, 0); } }
+@keyframes arrive { 0% { transform: translate(var(--fx), var(--fy)) scale(1); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translate(0, 0) scale(0.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0.001s !important; scroll-behavior: auto !important; }
+}
