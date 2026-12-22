@@ -68,6 +68,8 @@ class Run(Base):
     comments_count: Mapped[int | None] = mapped_column(BigInteger)
     owner_username: Mapped[str | None] = mapped_column(String(64))
     is_partial: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    # Faqat bir qismi olingan va u yangidan eskiga tartibda kelgani tekshirilgan
+    is_newest: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
     cost_usd: Mapped[float] = mapped_column(Float, default=0)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]
@@ -145,6 +147,7 @@ class Draw(Base):
     comments_count: Mapped[int | None] = mapped_column(BigInteger)
     winners: Mapped[list[Any]]
     reserves: Mapped[list[Any]]
+    is_newest: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
     is_tie: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

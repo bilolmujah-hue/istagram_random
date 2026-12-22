@@ -2,7 +2,7 @@
 
 Instagram post yoki reel kommentlaridan g'olibni adolatli tanlaydigan Telegram bot va Mini App.
 
-Foydalanuvchi havola qo'yadi, ilova kommentlarni yig'adi va uch xil natija beradi: random g'olib, eng ko'p layk yig'gan komment, layk yig'magan kommentlar.
+Foydalanuvchi havola qo'yadi, ilova postdan eng yangi 100 ta kommentni oladi (`MAX_COMMENTS`) va uch xil natija beradi: random g'olib, eng ko'p layk yig'gan komment, layk yig'magan kommentlar.
 
 ## Qanday ishlaydi
 
@@ -51,7 +51,7 @@ cd web && npm run e2e                                        # E2E_DATABASE_URL 
 | `WEBHOOK_SECRET` | Kamida 16 belgili tasodifiy qator | |
 | `ADMIN_IDS` | Admin Telegram ID'lari, vergul bilan | |
 | `PROVIDER` | `apify` yoki `mock` (mock production'da ishlamaydi) | `apify` |
-| `MAX_COMMENTS` | Bitta postdan eng ko'p komment, 1-10000 | `5000` |
+| `MAX_COMMENTS` | Bitta postdan eng ko'p komment, 1-10000 | `100` |
 | `DAILY_LIMIT_PER_USER` | Bir odamga kuniga tahlil | `5` |
 | `DAILY_LIMIT_GLOBAL` | Hammaga kuniga tahlil | `100` |
 
@@ -63,9 +63,9 @@ Apify narxi (2026-yil dekabr): 1000 komment taxminan $0.40, har run $0.001. Javo
 
 | Misol | Taxminiy narx |
 |---|---|
-| 500 komment | $0.20 |
-| 5 000 komment (default chegara) | $2.00 |
-| Kuniga 100 ta, har biri 5 000 (eng yomon holat) | $200 |
+| 100 komment (default) | $0.04 |
+| 1 000 komment | $0.40 |
+| Kuniga 100 ta tahlil, har biri 100 komment (eng yomon holat) | $4.10 |
 
 Eng yomon holat sizga katta bo'lsa, `DAILY_LIMIT_GLOBAL` yoki `MAX_COMMENTS` ni kamaytiring. Apify'da ham oylik limit qo'ying: Billing → Limits.
 

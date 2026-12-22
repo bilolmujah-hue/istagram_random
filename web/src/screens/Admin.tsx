@@ -21,12 +21,16 @@ export function Admin() {
     ["Bugungi tanlovlar", num(data.draws_today)], ["Bugun kirganlar", num(data.users_today)], ["Jami foydalanuvchilar", num(data.users_total)],
   ];
   return (
-    <main className="page">
-      <div className="flex items-center justify-between"><h1 className="text-2xl">Admin</h1><button className="link" onClick={reload}>Yangilash</button></div>
+    <main className="page page-list">
+      <header className="flex items-center justify-between"><h1 className="text-2xl">Admin</h1><button className="link" onClick={reload}>Yangilash</button></header>
+      <div className="wide:grid wide:grid-cols-2 wide:gap-x-16">
+      <div>
       <p className="font-display mt-5 text-4xl font-bold text-saffron-ink tabular-nums">${data.cost_today.toFixed(2)}</p>
       <p className="mt-1 text-muted">Bugungi taxminiy Apify xarajati. Oxirgi 30 kun: <b className="text-ink">${data.cost_month.toFixed(2)}</b></p>
       <dl className="rows mt-4">{stats.map(([k, v]) => <div key={k} className="flex justify-between py-3"><dt className="text-muted">{k}</dt><dd className="font-bold tabular-nums">{v}</dd></div>)}</dl>
       <LimitForm limits={data.limits} />
+      </div>
+      <div>
       <Users />
       <section className="mt-9">
         <h2 className="text-lg">Oxirgi xatolar</h2>
@@ -40,6 +44,8 @@ export function Admin() {
           ))}</div>
         )}
       </section>
+      </div>
+      </div>
     </main>
   );
 }
@@ -80,7 +86,7 @@ function Users() {
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(t); }, [text]);
   const list = usePaged<AdminUser>((o) => `/admin/users?q=${encodeURIComponent(q)}&limit=10&offset=${o}`, q, (r) => r as AdminUser[], 10);
   return (
-    <section className="mt-9">
+    <section className="mt-9 wide:mt-5">
       <h2 className="text-lg">Foydalanuvchilar</h2>
       <input type="search" className="field mt-3" aria-label="Foydalanuvchi qidirish" placeholder="Ism, username yoki ID" value={text} maxLength={64} onChange={(e) => setText(e.target.value)} />
       {!list.items ? (list.error ? <ErrorView compact error={list.error} onRetry={list.load} /> : <Skeletons count={3} />)

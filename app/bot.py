@@ -29,14 +29,11 @@ from app.models import ACTIVE, Analysis, Draw, Run
 from app.services.analyses import submit
 from app.services.avatars import AvatarService
 from app.services.card import render_card
+from app.services.pool import number, picked_from, pool_text, short
 from app.services.ratelimit import throttle
 
 log = logging.getLogger(__name__)
 WEBHOOK_PATH = "/telegram/webhook"
-
-
-def number(value: int) -> str:
-    return f"{value:,}".replace(",", " ")
 
 
 class Telegram:
@@ -166,11 +163,13 @@ class Telegram:
         likes = "yashirilgan" if run.likes_count is None else number(run.likes_count)
         lines = [
             "<b>Kommentlar tayyor</b>", "", f"❤️ Layklar: {likes}",
-            f"💬 Yuklangan kommentlar: {number(run.loaded_count)}", f"👥 Alohida odamlar: {number(run.unique_authors)}",
         ]
-        if run.loaded_count >= run.max_comments and (run.comments_count or 0) > run.loaded_count:
-            lines += ["", f"{number(run.comments_count or 0)} tadan {number(run.loaded_count)} tasi yuklandi, "
-                          "tanlov shular ichidan."]
+        if run.comments_count is not None:
+            lines.append(f"💬 Postda: {short(run.comments_count)} komment")
+        lines += [
+            f"🎲 Tanlovga olindi: {pool_text(run.loaded_count, run.is_newest)}",
+            f"👥 Alohida odamlar: {number(run.unique_authors)}",
+        ]
         return "\n".join(lines)
 
     async def _send(self, chat_id: int, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
@@ -253,7 +252,8 @@ class Telegram:
         try:
             await self.bot.send_photo(
                 user_id, BufferedInputFile(png, f"natija-{draw.id}.png"),
-                caption=f"🏆 {label}: <b>{escape(names)}</b>\n\nTekshirish: {public_url}",
+                caption=f"🏆 {label}: <b>{escape(names)}</b>\n"
+                f"{picked_from(draw.mode, draw.loaded_count, draw.is_newest)}\n\nTekshirish: {public_url}",
             )
         except TelegramForbiddenError as exc:
             raise AppError("bot_blocked") from exc

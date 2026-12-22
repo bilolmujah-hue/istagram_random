@@ -12,6 +12,7 @@ from app.config import Settings
 from app.db import Session
 from app.models import ACTIVE, Comment, Run
 from app.providers.base import CommentItem, CommentProvider, ProviderError, RemoteRun
+from app.services.pool import is_newest_first
 
 log = logging.getLogger(__name__)
 ADMIN_ALERTS = {"apify_balance", "apify_config"}
@@ -207,6 +208,8 @@ class JobManager:
                 (i.post_comments for i in items.values() if i.post_comments is not None), default=None
             )
             run.is_partial = partial
+            some_left = partial or (len(rows) >= run.max_comments and (run.comments_count or 0) > len(rows))
+            run.is_newest = some_left and is_newest_first([r["posted_at"] for r in rows])
             run.cost_usd = self._cost(len(rows))
             await session.commit()
 

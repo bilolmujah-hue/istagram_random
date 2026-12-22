@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import type { AppErr } from "../lib/api";
 import { num } from "../lib/format";
@@ -105,14 +106,15 @@ export function Sheet({ open, onClose, title, children, footer }: {
       before?.focus();
     };
   }, [open]);
-  return (
+  // body'ga chiqariladi: panelning backdrop-filter'i fixed oynani ichiga qamab qo'yadi
+  return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-40 flex items-end justify-center bg-[#050a28]/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        <motion.div className="fixed inset-0 z-40 flex items-end justify-center wide:items-center bg-[#050a28]/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
           onClick={(e) => e.target === e.currentTarget && onClose()}>
           <motion.div ref={panel} tabIndex={-1} role="dialog" aria-modal aria-labelledby={id}
             initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 34, stiffness: 340 }}
-            className="flex max-h-[88svh] w-full max-w-[560px] flex-col rounded-t-[30px] bg-surface shadow-[0_-20px_60px_rgb(0_0_0/.4)] outline-none">
+            className="flex max-h-[min(88svh,calc(100svh-var(--safe-top)-12px))] w-full max-w-[560px] flex-col rounded-t-[30px] wide:rounded-[30px] bg-surface shadow-[0_-20px_60px_rgb(0_0_0/.4)] outline-none">
             <div className="flex items-center justify-between py-3 pr-3 pl-6">
               <h2 id={id} className="text-xl">{title}</h2>
               <button aria-label="Yopish" className="grid size-11 place-items-center rounded-full text-2xl text-muted" onClick={onClose}>×</button>
@@ -122,7 +124,8 @@ export function Sheet({ open, onClose, title, children, footer }: {
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 

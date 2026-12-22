@@ -146,7 +146,7 @@ async def make_draw(
     if body.mode != "top_likes":
         pool = apply_filters(await load_entries(session, analysis.run_id), mode_filters(body.mode, body.filters))
         names = list({e.username for e in pool})
-        out.reel = random.sample(names, min(40, len(names)))
+        out.reel = random.sample(names, min(100, len(names)))
     return out
 
 

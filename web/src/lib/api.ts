@@ -5,7 +5,7 @@ export type Analysis = {
   id: string; url: string; shortcode: string; status: "queued" | "collecting" | "sorting" | "done" | "failed";
   created_at: string; elapsed_seconds: number; collected: number; loaded_count: number; unique_authors: number;
   zero_like_count: number; likes_count: number | null; comments_count: number | null; max_comments: number;
-  is_truncated: boolean; is_partial: boolean; is_expired: boolean; owner_username: string | null;
+  is_truncated: boolean; is_partial: boolean; is_newest: boolean; is_expired: boolean; owner_username: string | null;
   finished_at: string | null; error: AppErr | null;
 };
 export type Comment = {
@@ -19,7 +19,7 @@ export type Mode = "random" | "top_likes" | "zero_likes";
 export type Draw = {
   id: string; analysis_id: string | null; mode: Mode; attempt: number; total_attempts: number; excluded_previous: boolean;
   filters: Partial<Filters>; participants: number; eligible_comments: number; loaded_count: number; comments_count: number | null;
-  winners: Comment[]; reserves: Comment[]; is_tie: boolean; post_url: string; created_at: string; public_url: string; reel: string[];
+  winners: Comment[]; reserves: Comment[]; is_newest: boolean; is_tie: boolean; post_url: string; created_at: string; public_url: string; reel: string[];
 };
 export type DrawBrief = {
   id: string; mode: Mode; attempt: number; post_url: string; winners: string[]; avatar: string | null; participants: number; created_at: string;

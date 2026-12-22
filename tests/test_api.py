@@ -16,7 +16,7 @@ from app.errors import AppError
 from app.main import app
 from app.models import Analysis, Comment, Draw, Run
 from app.providers.base import ProviderError, RemoteRun
-from app.services import avatars, ratelimit
+from app.services import avatars, pool, ratelimit
 from app.services.cleanup import delete_old_comments
 from app.services.jobs import JobManager
 from tests.conftest import TOKEN, auth, init_data
@@ -87,13 +87,41 @@ async def test_full_analysis(client, analyze):
     assert (await client.get(f"/api/analyses/{a['id']}/comments?q=%25", headers=auth(10))).json()["total"] == 0
 
 
+async def test_newest_label_is_checked_not_assumed(client, analyze, monkeypatch):
+    provider = app.state.jobs.provider
+    original = provider.items
+
+    async def shuffled(dataset_id, limit):
+        for item in reversed([i async for i in original(dataset_id, limit)]):
+            yield item
+
+    monkeypatch.setattr(provider, "items", shuffled)
+    a = await analyze("BIGSHUFFLED")
+    assert a["is_truncated"] and not a["is_newest"]
+    d = (await draw(client, a["id"])).json()
+    assert d["loaded_count"] == 5000 and not d["is_newest"]
+
+
+async def test_small_post_uses_real_count(client, analyze):
+    a = await analyze("SMALLPOST")
+    assert a["loaded_count"] == 4 and not a["is_truncated"] and not a["is_newest"]
+
+
+def test_pool_texts():
+    assert [pool.short(n) for n in (999, 4051, 47211, 10_000, 999_960, 1_096_982)] == [
+        "999", "4 051", "47.2K", "10K", "1M", "1.1M"]
+    assert pool.picked_from("random", 100, True) == "Eng yangi 100 ta komment ichidan tanlandi"
+    assert pool.picked_from("zero_likes", 40, False) == "40 ta komment ichidan tanlandi"
+    assert pool.picked_from("top_likes", 100, False) == "Yuklangan 100 ta komment ichida"
+
+
 async def test_hidden_likes(client, analyze):
     assert (await analyze("HIDDEN1"))["likes_count"] is None
 
 
 async def test_truncated(client, analyze):
     a = await analyze("BIGPOST")
-    assert a["is_truncated"] and a["loaded_count"] == 5000 and a["comments_count"] == 13764
+    assert a["is_truncated"] and a["is_newest"] and a["loaded_count"] == 5000 and a["comments_count"] == 13764
 
 
 @pytest.mark.parametrize("code,error", [
@@ -329,6 +357,7 @@ async def test_share(client, analyze):
     assert (await client.post(f"/api/draws/{d['id']}/share", headers=auth(10))).json() == {"ok": True}
     call = app.state.sent.calls[0]
     assert call.chat_id == 10 and d["public_url"] in call.caption
+    assert "468 ta komment ichidan tanlandi" in call.caption
     assert Image.open(io.BytesIO(call.photo.data)).size == (1080, 1920)
     app.state.sent.error = TelegramForbiddenError(method=call, message="blocked")
     assert (await client.post(f"/api/draws/{d['id']}/share", headers=auth(10))).json()["code"] == "bot_blocked"

@@ -10,7 +10,7 @@ test("to'liq yo'l: havoladan natijagacha", async ({ page }) => {
   await analyze(page, "FLOW11");
   await expect(page.getByRole("heading", { name: "Kommentlar yig‘ilmoqda" })).toBeVisible();
   await page.reload(); // yopib-ochilganda davomidan ko'rsatadi
-  await expect(page.getByRole("heading", { name: /468 ta komment/ })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("heading", { name: /Postda 519 komment/ })).toBeVisible({ timeout: 15000 });
   await noOverflow(page);
   await page.waitForTimeout(400);
   await shot(page, "panel", true);
@@ -34,11 +34,14 @@ test("to'liq yo'l: havoladan natijagacha", async ({ page }) => {
   await page.getByRole("button", { name: "G‘olibni tanlash" }).click();
 
   await expect(page.getByRole("button", { name: "O‘tkazib yuborish" })).toBeVisible();
-  await page.waitForTimeout(1500);
+  await expect(page.getByRole("heading", { name: "100 ta komment ajratildi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "G‘olib tanlanmoqda" })).toBeVisible();
+  await page.waitForTimeout(600);
   await shot(page, "reel");
   await expect(page.getByTestId("winner")).toBeVisible({ timeout: 9000 });
   await page.waitForTimeout(700);
   await shot(page, "result", true);
+  await expect(page.getByTestId("pool")).toHaveText("Eng yangi 100 ta komment ichidan tanlandi");
   const first = await page.getByTestId("winner").textContent();
   await expect(page.getByText("1-urinish")).toBeVisible();
   await expect(page.getByText("Zaxira g‘oliblar")).toBeVisible();
@@ -60,6 +63,7 @@ test("eng ko'p layk, layk yig'magan, kommentlar, tarix", async ({ page, context 
   await analyze(page, "MODES9");
   await page.getByRole("button", { name: /Eng ko‘p layk/ }).click({ timeout: 15000 });
   await expect(page.getByText(/Durang/)).toBeVisible();
+  await expect(page.getByTestId("pool")).toHaveText("Yuklangan eng yangi 100 ta komment ichida");
   await expect(page.getByRole("heading", { name: "Top 10" })).toBeVisible();
   await page.waitForTimeout(700);
   await shot(page, "top");
@@ -78,8 +82,8 @@ test("eng ko'p layk, layk yig'magan, kommentlar, tarix", async ({ page, context 
   await shot(page, "multi", true);
   await page.goBack();
   await page.goBack();
-  await page.getByRole("link", { name: "Hamma kommentlar" }).click();
-  await expect(page.getByText("Jami 468 ta")).toBeVisible();
+  await page.getByRole("link", { name: "Olingan kommentlar" }).click();
+  await expect(page.getByText("Yuklangan 100 ta", { exact: true })).toBeVisible();
   await page.mouse.wheel(0, 9000);
   await expect.poll(() => page.getByRole("button", { name: /profilini ochish/ }).count()).toBeGreaterThan(30);
   await page.evaluate(() => scrollTo(0, 0));
@@ -93,7 +97,7 @@ test("eng ko'p layk, layk yig'magan, kommentlar, tarix", async ({ page, context 
   await expect(page.getByText("Eng ko‘p layk")).toBeVisible();
   await shot(page, "history");
   await page.getByRole("button", { name: "Tahlillar" }).click();
-  await expect(page.getByText("468 komment")).toBeVisible();
+  await expect(page.getByText("100 komment")).toBeVisible();
 
   const guest = await context.browser()!.newPage({ viewport: { width: 390, height: 844 } });
   await guest.goto(`/r/${id}`); // Telegramsiz, begona odam
@@ -128,7 +132,7 @@ test("xatolar va limit", async ({ page, context }) => {
   await shot(page, "failed");
   await page.getByRole("button", { name: "Bosh sahifa" }).click();
   await analyze(page, "BIG777");
-  await expect(page.getByText(/13.764 tadan 5.000 tasi yuklandi/)).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText("Tanlovga eng yangi 100 tasi olindi")).toBeVisible({ timeout: 20000 });
   await open(page, 102);
   for (const code of ["LIM001", "LIM002", "LIM003", "LIM004"]) {
     await analyze(page, code);
@@ -171,7 +175,7 @@ test.describe("3D", () => {
     await analyze(page, theme === "dark" ? "SLOW3D1" : "SLOW3D2");
     await page.waitForTimeout(5000);
     await shot(page, `loading-3d-${theme}`);
-    await expect(page.getByRole("heading", { name: /468 ta komment/ })).toBeVisible({ timeout: 25000 });
+    await expect(page.getByRole("heading", { name: /Postda 519 komment/ })).toBeVisible({ timeout: 25000 });
     await page.waitForTimeout(1500);
     await shot(page, `panel-3d-${theme}`);
     await page.getByRole("button", { name: /Random g‘olib/ }).click();
@@ -188,11 +192,12 @@ test("360px ekran va kam harakat rejimi", async ({ browser }) => {
   await noOverflow(page);
   await shot(page, "home-360");
   await analyze(page, "SMALL36");
-  await expect(page.getByRole("heading", { name: /4 ta komment/ })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("heading", { name: /Postda 4 komment/ })).toBeVisible({ timeout: 15000 });
   await noOverflow(page);
   await page.getByRole("button", { name: /Random g‘olib/ }).click();
   await page.getByRole("button", { name: "G‘olibni tanlash" }).click();
   await expect(page.getByTestId("winner")).toBeVisible();
+  await expect(page.getByTestId("pool")).toHaveText("4 ta komment ichidan tanlandi");
   await noOverflow(page);
   for (const path of ["/history"]) { await page.goto(path); await noOverflow(page); }
   const small = await page.evaluate(() => [...document.querySelectorAll("button, a")].filter((b) => { const r = b.getBoundingClientRect(); return r.height > 0 && r.height < 44; }).map((b) => b.textContent));

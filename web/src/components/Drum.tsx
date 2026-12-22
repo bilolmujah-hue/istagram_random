@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { reducedMotion, useStage } from "../lib/stage";
+import { isWide, place, reducedMotion, useStage } from "../lib/stage";
+import { insets } from "../lib/tg";
 
 const DrumScene = lazy(() => import("./DrumScene"));
 
@@ -29,13 +30,21 @@ const SPOTS = [[24, 62], [40, 74], [57, 76], [72, 64], [33, 50], [50, 58], [66, 
 
 /** WebGL'siz yengil ko'rinish: bir xil g'oya, faqat CSS. */
 function CssDrum() {
-  const { mode, cy, r } = useStage();
+  const stage = useStage();
+  const { mode } = stage;
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const update = () => redraw((n) => n + 1);
+    addEventListener("resize", update);
+    return () => removeEventListener("resize", update);
+  }, []);
+  const { cy, r } = place(stage, innerWidth, innerHeight, insets.top);
   const pace = mode === "spin" ? 0.7 : mode === "collect" ? 2.6 : 5;
   const ball = (color: string): CSSProperties => ({
     background: `radial-gradient(circle at 34% 26%, #fff 0 5%, ${color} 34%, color-mix(in srgb, ${color} 45%, #060b2c) 100%)`,
   });
   return (
-    <div className="absolute left-1/2 transition-[top,width] duration-500" style={{ top: `${cy * 100}%`, width: `min(${r * 200}vw, ${r * 124}svh)`, aspectRatio: 1, transform: "translate(-50%,-50%)" }}>
+    <div className="absolute left-1/2 transition-[top,width] duration-500" style={{ top: cy, width: r * 2, aspectRatio: 1, transform: "translate(-50%,-50%)" }}>
       <div className="absolute -inset-[7%] rounded-full border-[5px] border-saffron" style={{ transform: "rotateX(72deg) rotateY(-14deg)" }} />
       <div className="absolute inset-0 overflow-hidden rounded-full">
         {SPOTS.map(([x, y], i) => (
@@ -67,12 +76,14 @@ export function Drum() {
     // Yengil parallax: aylantirilganda baraban orqada qolib, so'nadi
     const onScroll = () => {
       if (!box.current) return;
-      box.current.style.transform = `translate3d(0,${-scrollY * 0.55}px,0)`;
-      box.current.style.opacity = String(Math.max(0, 1 - scrollY / 380));
+      const y = isWide(innerWidth, innerHeight) ? 0 : scrollY; // keng ekranda sahna joyida turadi
+      box.current.style.transform = `translate3d(0,${-y * 0.55}px,0)`;
+      box.current.style.opacity = String(Math.max(0, 1 - y / 380));
     };
     onScroll();
     addEventListener("scroll", onScroll, { passive: true });
-    return () => removeEventListener("scroll", onScroll);
+    addEventListener("resize", onScroll);
+    return () => { removeEventListener("scroll", onScroll); removeEventListener("resize", onScroll); };
   }, []);
   const css = <CssDrum />;
   return (

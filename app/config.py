@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     webhook_secret: str = ""
     admin_ids: str = ""
     provider: Literal["apify", "mock"] = "apify"
-    max_comments: int = 5000
+    max_comments: int = 100
     daily_limit_per_user: int = 5
     daily_limit_global: int = 100
 

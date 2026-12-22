@@ -16,7 +16,7 @@ function List<T>({ path, empty, row }: { path: string; empty: [string, string]; 
   if (!list.items.length) return <Empty title={empty[0]} text={empty[1]}><Link className="key" to="/">Havola qo‘yish</Link></Empty>;
   return (
     <>
-      <div className="rows">{list.items.map(row)}</div>
+      <div className="rows rows-grid">{list.items.map(row)}</div>
       {list.error ? <button className="key my-4 w-full" onClick={list.load}>Davomini yuklash</button> : !list.end && <div ref={list.sentinel}><Skeletons count={2} /></div>}
     </>
   );
@@ -26,9 +26,9 @@ export function History() {
   useDrum("idle", 0.1, 0.2, false);
   const [tab, setTab] = useState<"draws" | "analyses">("draws");
   return (
-    <main className="page">
+    <main className="page page-list">
       <h1 className="text-2xl">Tarix</h1>
-      <div className="mt-4 mb-2 grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1" role="group" aria-label="Tarix turi">
+      <div className="mt-4 mb-2 grid grid-cols-2 wide:w-[420px] gap-1 rounded-2xl bg-surface p-1" role="group" aria-label="Tarix turi">
         {([["draws", "Tanlovlar"], ["analyses", "Tahlillar"]] as const).map(([value, label]) => (
           <button key={value} aria-pressed={tab === value} className={`min-h-11 rounded-xl font-semibold ${tab === value ? "bg-saffron text-night" : "text-muted"}`} onClick={() => { haptic.tick(); setTab(value); }}>{label}</button>
         ))}

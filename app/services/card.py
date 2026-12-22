@@ -13,6 +13,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, Unidentifi
 
 from app.models import Draw
 from app.services.limits import TASHKENT
+from app.services.pool import number, picked_from
 
 FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 W, H = 1080, 1920
@@ -220,10 +221,6 @@ def _portrait(data: bytes | None, username: str, diameter: int) -> Image.Image:
     return avatar
 
 
-def _number(value: int) -> str:
-    return f"{value:,}".replace(",", " ")
-
-
 def _date(value: datetime) -> str:
     local = value.astimezone(TASHKENT)
     return f"{local.day}-{MONTHS[local.month - 1]} {local.year}, {local:%H:%M}"
@@ -278,21 +275,20 @@ def render_card(draw: Draw, public_url: str, avatar: bytes | None = None) -> byt
             lines = writer.wrap(comment, W - 220, 5)
             for i, line in enumerate(lines):
                 _centered(writer, 1160 + i * 64, line)
-        likes = f"❤️ {_number(person['likes'])} ta layk"
+        likes = f"❤️ {number(person['likes'])} ta layk"
         _centered(Writer(image, "Onest", 42, 600, MUTED), 1500, likes)
         if draw.is_tie:
             _centered(Writer(image, "Onest", 34, 500, MUTED), 1555, "Durang: oldinroq yozgani birinchi")
 
     ImageDraw.Draw(image).line((110, 1620, W - 110, 1620), fill=(70, 92, 190), width=2)
     info = Writer(image, "Onest", 36, 500, PORCELAIN)
-    info.line(110, 1690, f"{_number(draw.participants)} ishtirokchi")
-    if draw.mode != "top_likes":
-        attempt = f"{draw.attempt}-urinish"
-        info.line(W - 110 - info.width(attempt), 1690, attempt)
+    info.line(110, 1690, picked_from(draw.mode, draw.loaded_count, draw.is_newest))
     small = Writer(image, "Onest", 30, 400, MUTED)
     small.line(110, 1745, _date(draw.created_at))
-    code = f"ID {draw.id}"
-    small.line(W - 110 - small.width(code), 1745, code)
+    people = f"{number(draw.participants)} ishtirokchi"
+    if draw.mode != "top_likes":
+        people += f", {draw.attempt}-urinish"
+    small.line(W - 110 - small.width(people), 1745, people)
     link = public_url.split("://")[-1]
     size = 30
     while size > 20 and Writer(image, "Onest", size, 600, TURQUOISE).width(link) > W - 220:

@@ -55,7 +55,7 @@ async def create_draw(
     common = {
         "user_id": user.id, "analysis_id": analysis.id, "shortcode": run.shortcode, "post_url": run.url,
         "mode": mode, "attempt": (history[-1].attempt if history else 0) + 1,
-        "loaded_count": run.loaded_count, "comments_count": run.comments_count,
+        "loaded_count": run.loaded_count, "comments_count": run.comments_count, "is_newest": run.is_newest,
     }
     if mode == "top_likes":
         # Natija aniq hisob, tasodif emas: bir tahlil uchun bitta yozuv yetadi

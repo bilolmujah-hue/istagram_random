@@ -6,9 +6,9 @@ import { CommentRow } from "../components/CommentRow";
 import { Reel } from "../components/Reel";
 import { Avatar, ErrorView, Sheet, Skeletons, useToast } from "../components/ui";
 import { api, errorOf, type Comment, type Draw } from "../lib/api";
-import { date, num, profile } from "../lib/format";
+import { date, num, pickedFrom, poolText, profile, short } from "../lib/format";
 import { useGet } from "../lib/hooks";
-import { reducedMotion, useDrum } from "../lib/stage";
+import { isWide, reducedMotion, useDrum } from "../lib/stage";
 import { copy, haptic, inTelegram, openLink, tg } from "../lib/tg";
 
 function party() {
@@ -30,9 +30,9 @@ export function Result() {
   const { data, error, reload } = useGet<Draw>(`/draws/${id}`);
   const [fresh, setFresh] = useState(false);
   if (error) return <main className="page"><ErrorView error={error} onRetry={reload} /></main>;
-  if (!data || data.id !== id) return <main className="page"><div className="mt-[34svh]"><Skeletons count={3} height={80} /></div></main>;
+  if (!data || data.id !== id) return <main className="page"><div className="mt-[34svh] wide:mt-0"><Skeletons count={3} height={80} /></div></main>;
   if (reel) {
-    return <Reel key={id} names={reel} winner={data.winners[0].username} onDone={() => { setFresh(true); go(".", { replace: true, state: null }); }} />;
+    return <Reel key={id} count={data.loaded_count} names={reel} winner={data.winners[0].username} onDone={() => { setFresh(true); go(".", { replace: true, state: null }); }} />;
   }
   return <Outcome key={id} draw={data} celebrate={fresh || data.mode === "top_likes"} />;
 }
@@ -49,7 +49,7 @@ export function PublicResult() {
         : <ErrorView error={error} onRetry={reload} />}
     </main>
   );
-  if (!data) return <main className="page"><div className="mt-[34svh]"><Skeletons count={3} height={80} /></div></main>;
+  if (!data) return <main className="page"><div className="mt-[34svh] wide:mt-0"><Skeletons count={3} height={80} /></div></main>;
   return <Outcome draw={data} isPublic bot={bot.data?.username ?? null} />;
 }
 
@@ -67,8 +67,9 @@ function rules(d: Draw): [string, string][] {
     if (f.exclude_usernames?.length) list.push(["Chiqarilganlar", f.exclude_usernames.map((u) => `@${u}`).join(", ")]);
     if (d.excluded_previous) list.push(["Takror", "Oldin chiqqanlar qatnashmadi"]);
   }
-  list.push(["Ishtirokchilar", `${num(d.participants)} ta odam`], ["Kommentlar", num(d.eligible_comments)]);
-  if (d.comments_count && d.comments_count > d.loaded_count) list.push(["Yuklangan", `${num(d.comments_count)} tadan ${num(d.loaded_count)} tasi`]);
+  list.push(["Ishtirokchilar", `${num(d.participants)} ta odam`], ["Shartga mos", `${num(d.eligible_comments)} ta komment`]);
+  list.push(["Tanlovga olindi", poolText(d.loaded_count, d.is_newest)]);
+  if (d.comments_count !== null) list.push(["Postda jami", `${short(d.comments_count)} komment`]);
   list.push(["Vaqti", date(d.created_at)], ["Tanlov ID", d.id]);
   return list;
 }
@@ -76,7 +77,7 @@ function rules(d: Draw): [string, string][] {
 function Hero({ c, label }: { c: Comment; label: string }) {
   return (
     <>
-      <div className="flex justify-center" style={{ paddingTop: "max(20px, 5svh)" }}>
+      <div className="flex justify-center" style={{ paddingTop: isWide(innerWidth, innerHeight) ? 0 : "max(20px, 5svh)" }}>
         <motion.div initial={{ scale: 0.2, y: -60 }} animate={{ scale: 1, y: 0 }} transition={{ type: "spring", damping: 11, stiffness: 150 }}
           className="rounded-full border-4 border-saffron bg-bg p-1.5 shadow-[0_0_70px_rgb(255_183_38/.4)]">
           <Avatar src={c.avatar} name={c.username} size={148} />
@@ -93,7 +94,7 @@ function Hero({ c, label }: { c: Comment; label: string }) {
 }
 
 function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?: boolean; isPublic?: boolean; bot?: string | null }) {
-  useDrum("idle", 0.2, 0.34, false);
+  useDrum("idle", 0.2, 0.34, isWide(innerWidth, innerHeight), d.loaded_count);
   const go = useNavigate();
   const toast = useToast();
   const [busy, setBusy] = useState<"again" | "share" | null>(null);
@@ -140,10 +141,11 @@ function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?
   const one = d.winners.length === 1;
   const w = d.winners[0];
   return (
-    <main className="page">
+    <main className="page page-split">
+      <div>
       {one ? <Hero c={w} label={d.mode === "top_likes" ? "Eng ko‘p layk yig‘gan" : "G‘olib"} /> : (
         <>
-          <h1 className="mt-6 text-3xl" data-testid="winner">{d.winners.length} ta g‘olib</h1>
+          <h1 className="mt-6 pr-12 text-3xl wide:mt-0" data-testid="winner">{d.winners.length} ta g‘olib</h1>
           <div className="rows mt-3">
             {d.winners.map((c, i) => (
               <motion.div key={c.username} initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: celebrate ? 0.1 + i * 0.12 : 0 }}><CommentRow c={c} place={i + 1} /></motion.div>
@@ -151,6 +153,7 @@ function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?
           </div>
         </>
       )}
+      <p className="mt-4 text-center font-semibold" data-testid="pool">{pickedFrom(d.mode, d.loaded_count, d.is_newest)}</p>
       {d.is_tie && <p className="mt-3 rounded-2xl bg-saffron/15 px-4 py-3 text-[15px] font-medium text-saffron-ink">Durang: ikkinchi o‘rinda ham {num(w.likes)} layk. Oldinroq yozgani birinchi bo‘ldi.</p>}
       {d.mode !== "top_likes" && (
         <p className="mt-4 text-center font-semibold"><span className="rounded-full bg-turquoise/15 px-4 py-2 text-turquoise-ink">{d.attempt}-urinish{d.total_attempts > 1 && `, jami ${d.total_attempts} ta`}</span></p>
@@ -170,12 +173,14 @@ function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?
         </>
       )}
 
-      {d.reserves.length > 0 && <section className="mt-7"><h2 className="text-lg">Zaxira g‘oliblar</h2><div className="rows">{d.reserves.map((c, i) => <CommentRow key={c.username} c={c} place={i + 1} />)}</div></section>}
+      </div>
+      <div>
+      {d.reserves.length > 0 && <section className="mt-7 wide:first:mt-0"><h2 className="text-lg">Zaxira g‘oliblar</h2><div className="rows">{d.reserves.map((c, i) => <CommentRow key={c.username} c={c} place={i + 1} />)}</div></section>}
       {top.data && top.data.items.length > 1 && (
-        <section className="mt-7"><h2 className="text-lg">Top {top.data.items.length}</h2><div className="rows">{top.data.items.map((c, i) => <CommentRow key={c.comment_id} c={c} place={i + 1} />)}</div></section>
+        <section className="mt-7 wide:first:mt-0"><h2 className="text-lg">Top {top.data.items.length}</h2><p className="text-sm text-muted">Yuklangan {poolText(d.loaded_count, d.is_newest)} ichida</p><div className="rows">{top.data.items.map((c, i) => <CommentRow key={c.comment_id} c={c} place={i + 1} />)}</div></section>
       )}
 
-      <section className="mt-7">
+      <section className="mt-7 wide:first:mt-0">
         <h2 className="text-lg">{isPublic ? "Tasdiqlangan natija" : "Tanlov haqida"}</h2>
         {isPublic && <p className="mt-1.5 text-[15px] text-muted">Natija serverda saqlangan. Uni tashkilotchi ham o‘zgartira yoki o‘chira olmaydi.</p>}
         <dl className="rows mt-2">
@@ -192,6 +197,7 @@ function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?
         )}
       </div>
 
+      </div>
       <Sheet open={shared} onClose={() => setShared(false)} title="Rasm yuborildi" footer={
         <div className="grid gap-3.5"><button className="key key-main" onClick={() => tg()?.close()}>Chatni ochish</button><button className="key" onClick={shareLink}>Havolani ulashish</button></div>
       }>

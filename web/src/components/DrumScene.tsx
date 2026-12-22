@@ -2,11 +2,13 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { getStage, useStage } from "../lib/stage";
+import { getStage, MAX_BALLS, place, useStage } from "../lib/stage";
+import { insets } from "../lib/tg";
 
 const COLORS = ["#ffb726", "#26d0ce", "#f2f5ff", "#3d63f0"];
-const MAX = 32;
-const BR = 0.17; // shar radiusi, baraban radiusi 1
+const MAX = MAX_BALLS;
+/** Shar radiusi (baraban radiusi 1): ko'p bo'lsa kichrayadi, umumiy hajm bir xil qoladi. */
+const radiusFor = (count: number) => 0.17 * Math.min(1, Math.cbrt(32 / count));
 const BUBBLES = 12;
 
 /** Lotereya shari: rangli sirt, oq doira ichida komment belgisi. */
@@ -45,7 +47,7 @@ function bubbleGeometry() {
   return g;
 }
 
-type Ball = { p: THREE.Vector3; v: THREE.Vector3; scale: number; alive: boolean };
+type Ball = { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; scale: number; alive: boolean };
 type Bubble = { from: THREE.Vector3; bend: THREE.Vector3; t: number; speed: number };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -53,12 +55,14 @@ function Machine({ onSlow }: { onSlow: () => void }) {
   const { gl, scene, viewport, size } = useThree();
   const root = useRef<THREE.Group>(null!);
   const ring = useRef<THREE.Group>(null!);
-  const ballRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const ballRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const radius = useRef(0.17);
+  const lastCount = useRef(0);
   const bubbleRefs = useRef<(THREE.Mesh | null)[]>([]);
   const lastMode = useRef("");
   const next = useRef(0);
   const perf = useRef({ frames: 0, time: 0, checks: 0 });
-  const tmp = useMemo(() => ({ d: new THREE.Vector3(), q: new THREE.Quaternion(), a: new THREE.Vector3() }), []);
+  const tmp = useMemo(() => ({ d: new THREE.Vector3(), q: new THREE.Quaternion(), a: new THREE.Vector3(), m: new THREE.Matrix4(), s: new THREE.Vector3() }), []);
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
@@ -74,7 +78,7 @@ function Machine({ onSlow }: { onSlow: () => void }) {
     })));
     return {
       materials,
-      sphere: new THREE.SphereGeometry(BR, 32, 24),
+      sphere: new THREE.SphereGeometry(1, 28, 20),
       bubble: bubbleGeometry(),
       bubbleMaterials: COLORS.map((c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.3, clearcoat: 1 })),
       rim: new THREE.ShaderMaterial({
@@ -92,7 +96,8 @@ function Machine({ onSlow }: { onSlow: () => void }) {
   }, [assets]);
 
   const balls = useMemo<Ball[]>(() => Array.from({ length: MAX }, () => ({
-    p: new THREE.Vector3(rand(-0.5, 0.5), rand(-0.7, 0.5), rand(-0.5, 0.5)), v: new THREE.Vector3(), scale: 1, alive: true,
+    p: new THREE.Vector3(rand(-0.5, 0.5), rand(-0.7, 0.5), rand(-0.5, 0.5)), v: new THREE.Vector3(), scale: 1, alive: false,
+    q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6))),
   })), []);
   const launch = (b: Bubble, first = false) => {
     const angle = rand(-0.12, 1.12) * Math.PI; // yon va tepadan: pastdagi matnni yopmaydi
@@ -121,25 +126,32 @@ function Machine({ onSlow }: { onSlow: () => void }) {
       }
     }
 
-    if (lastMode.current !== stage.mode) {
+    if (lastMode.current !== stage.mode || lastCount.current !== stage.count) {
       if (stage.mode === "collect") {
         balls.forEach((b, i) => { b.alive = i < 3; });
         next.current = 3;
         bubbles.forEach((b) => launch(b, true));
-      } else balls.forEach((b) => { if (!b.alive) { b.alive = true; b.scale = 0.01; b.p.set(rand(-0.3, 0.3), 0.5, rand(-0.3, 0.3)); } });
+      } else balls.forEach((b, i) => {
+        if (i >= stage.count) b.alive = false;
+        else if (!b.alive) { b.alive = true; b.scale = 0.01; b.v.set(0, 0, 0); b.p.set(rand(-0.55, 0.55), rand(-0.5, 0.6), rand(-0.55, 0.55)); }
+      });
+      lastCount.current = stage.count;
       lastMode.current = stage.mode;
     }
 
     // Joylashuv: ekranlar orasida silliq ko'chadi
     const ease = 1 - Math.exp(-dt * 6);
-    const narrow = Math.min(viewport.width, viewport.height * 0.62);
-    root.current.scale.setScalar(THREE.MathUtils.lerp(root.current.scale.x, narrow * stage.r, root.current.scale.x < 0.02 ? 1 : ease));
-    root.current.position.y = THREE.MathUtils.lerp(root.current.position.y, (0.5 - stage.cy) * viewport.height, state.clock.elapsedTime < 0.1 ? 1 : ease);
+    const spot = place(stage, size.width, size.height, insets.top);
+    const unit = viewport.height / size.height;
+    root.current.scale.setScalar(THREE.MathUtils.lerp(root.current.scale.x, spot.r * unit, root.current.scale.x < 0.02 ? 1 : ease));
+    root.current.position.y = THREE.MathUtils.lerp(root.current.position.y, (size.height / 2 - spot.cy) * unit, state.clock.elapsedTime < 0.1 ? 1 : ease);
     root.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.3) * 0.25 + state.pointer.x * 0.2;
     root.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.23) * 0.08 - state.pointer.y * 0.1;
     ring.current.rotation.z += dt * (stage.mode === "spin" ? 5 : stage.mode === "collect" ? 0.9 : 0.25);
 
     // Sharlar fizikasi
+    radius.current += (radiusFor(stage.count) - radius.current) * ease;
+    const BR = radius.current;
     const spin = stage.mode === "spin" ? 17 : stage.mode === "collect" ? 3.4 : 2.2;
     const steps = 2, h = dt / steps;
     for (let s = 0; s < steps; s++) {
@@ -180,18 +192,16 @@ function Machine({ onSlow }: { onSlow: () => void }) {
       }
     }
     balls.forEach((b, i) => {
-      const mesh = ballRefs.current[i];
+      const mesh = ballRefs.current[i % 12];
       if (!mesh) return;
-      mesh.visible = b.alive;
-      if (!b.alive) return;
-      b.scale = Math.min(1, b.scale + dt * 4);
-      mesh.scale.setScalar(b.scale);
-      mesh.position.copy(b.p);
+      b.scale = b.alive ? Math.min(1, b.scale + dt * 4) : 0;
       const speed = b.v.length();
       if (speed > 0.02) {
         tmp.a.set(b.v.z, 0.3 * b.v.x, -b.v.x).normalize();
-        mesh.quaternion.premultiply(tmp.q.setFromAxisAngle(tmp.a, (speed / BR) * dt * 0.35));
+        b.q.premultiply(tmp.q.setFromAxisAngle(tmp.a, (speed / BR) * dt * 0.35));
       }
+      mesh.setMatrixAt(Math.floor(i / 12), tmp.m.compose(b.p, b.q, tmp.s.setScalar(b.scale * BR)));
+      mesh.instanceMatrix.needsUpdate = true;
     });
 
     // Komment pufakchalari uchib kelib sharga aylanadi
@@ -207,7 +217,7 @@ function Machine({ onSlow }: { onSlow: () => void }) {
       mesh.scale.setScalar(Math.min(1, k * 6) * (1 - 0.6 * pull));
       mesh.rotation.set(Math.sin(k * 5 + i) * 0.35, Math.sin(k * 4 + i * 2) * 0.6, Math.sin(k * 6 + i) * 0.25);
       if (k >= 1 || (k > 0.6 && mesh.position.length() < 0.75)) {
-        const ball = balls[next.current++ % MAX];
+        const ball = balls[next.current++ % stage.count];
         ball.alive = true;
         ball.scale = 0.3;
         ball.p.copy(mesh.position).clampLength(0, 0.75);
@@ -225,8 +235,8 @@ function Machine({ onSlow }: { onSlow: () => void }) {
       <pointLight position={[3, -2, 3]} intensity={9} color="#26d0ce" />
       <pointLight position={[-3, -3, 1]} intensity={7} color="#ffb726" />
       <group ref={root} scale={0.001}>
-        {balls.map((_, i) => (
-          <mesh key={i} ref={(m) => { ballRefs.current[i] = m; }} geometry={assets.sphere} material={assets.materials[(i * 5) % 12]} />
+        {assets.materials.map((_, i) => (
+          <instancedMesh key={i} ref={(m) => { ballRefs.current[i] = m; }} args={[assets.sphere, assets.materials[(i * 5) % 12], Math.ceil((MAX - i) / 12)]} frustumCulled={false} />
         ))}
         {bubbles.map((_, i) => (
           <mesh key={i} ref={(m) => { bubbleRefs.current[i] = m; }} geometry={assets.bubble} material={assets.bubbleMaterials[i % 4]} visible={false} />

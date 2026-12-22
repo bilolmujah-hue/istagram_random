@@ -71,8 +71,8 @@ export function Home() {
   }
   return (
     <main className="page">
-      <div aria-hidden style={{ height: "calc(39svh - var(--safe-top))" }} />
-      <h1 className="text-[clamp(24px,7vw,36px)]">G‘olib kommentlar ichida</h1>
+      <div aria-hidden className="drum-gap [--gap:39svh]" />
+      <h1 className="text-[clamp(24px,7vw,34px)]">G‘olib kommentlar ichida</h1>
       <p className="mt-2.5 text-muted">Post yoki reel havolasini qo‘ying, g‘olibni adolatli tanlab beramiz.</p>
       <form className="mt-5" onSubmit={(e: FormEvent) => { e.preventDefault(); void start(url); }}>
         <div className={`flex items-center rounded-[20px] border-[1.5px] bg-surface p-1.5 focus-within:border-turquoise ${error ? "border-danger" : "border-line"}`}>

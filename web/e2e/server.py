@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.update(
     DATABASE_URL=os.environ.get("E2E_DATABASE_URL", "postgresql://postgres@127.0.0.1:54329/ir_e2e"),
     BOT_TOKEN="123456:TEST-TOKEN", WEBHOOK_SECRET="test-webhook-secret-123", ADMIN_IDS="1", PROVIDER="mock",
-    MOCK_DELAY="4", WEBAPP_URL="http://127.0.0.1:8123", APIFY_TOKEN="", ENVIRONMENT="test", DAILY_LIMIT_PER_USER="5",
+    MOCK_DELAY="4", WEBAPP_URL="http://127.0.0.1:8123", APIFY_TOKEN="", ENVIRONMENT="test", DAILY_LIMIT_PER_USER="5", MAX_COMMENTS="100",
 )
 
 
@@ -38,7 +38,7 @@ from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 
 import app.bot
-from tests.conftest import FakeSession
+from tests.conftest import FakeSession  # env'ni o'zgartiradi, sozlamalar esa allaqachon o'qilgan
 
 os.environ["DATABASE_URL"] = "postgresql://postgres@127.0.0.1:54329/ir_e2e"
 

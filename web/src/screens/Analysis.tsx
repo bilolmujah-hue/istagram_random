@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { FiltersSheet } from "../components/FiltersSheet";
 import { ErrorView, Sheet, Skeletons, useToast } from "../components/ui";
 import { api, errorOf, type Analysis, type AppErr, type Draw } from "../lib/api";
-import { clock, date, num } from "../lib/format";
+import { clock, date, num, short } from "../lib/format";
 import { useDrum } from "../lib/stage";
 import { haptic, openLink } from "../lib/tg";
 
@@ -45,10 +45,10 @@ function useAnalysis(id: string) {
 export function AnalysisScreen() {
   const id = useParams().id!;
   const { data, error, retry } = useAnalysis(id);
-  if (!data) return error ? <main className="page"><ErrorView error={error} onRetry={retry} /></main> : <main className="page"><div className="mt-[34svh]"><Skeletons count={4} height={80} /></div></main>;
+  if (!data) return error ? <main className="page"><ErrorView error={error} onRetry={retry} /></main> : <main className="page"><div className="mt-[34svh] wide:mt-0"><Skeletons count={4} height={80} /></div></main>;
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={isActive(data) ? "wait" : data.status} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+      <motion.div className={`grid w-full justify-items-center ${isActive(data) ? "low" : ""}`} key={isActive(data) ? "wait" : data.status} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
         {isActive(data) ? <Waiting a={data} offline={Boolean(error)} /> : data.status === "failed" ? <Failed a={data} /> : <Panel a={data} />}
       </motion.div>
     </AnimatePresence>
@@ -58,7 +58,7 @@ export function AnalysisScreen() {
 const STEPS = ["Havola tekshirilmoqda", "Kommentlar yig‘ilmoqda", "Saralanmoqda", "Tayyor"];
 const LINES = [
   "Har bir komment barabanga bittadan tushyapti",
-  "Ko‘p kommentli postlar 1-2 daqiqa olishi mumkin",
+  "Odatda bir daqiqaga ham bormaydi",
   "Tanlov serverda o‘tadi, natijani hech kim o‘zgartira olmaydi",
   "Bir odam 100 marta yozsa ham, imkoniyati bitta bo‘ladi",
   "Ilovani yopsangiz ham ish davom etadi",
@@ -67,7 +67,7 @@ const LINES = [
 ];
 
 function Waiting({ a, offline }: { a: Analysis; offline: boolean }) {
-  useDrum("collect", 0.33, 0.33);
+  useDrum("collect", 0.33, 0.33, true, a.max_comments);
   const [seconds, setSeconds] = useState(a.elapsed_seconds);
   const [line, setLine] = useState(0);
   useEffect(() => {
@@ -137,7 +137,7 @@ function Failed({ a }: { a: Analysis }) {
 }
 
 function Panel({ a }: { a: Analysis }) {
-  useDrum("idle", 0.17, 0.24);
+  useDrum("idle", 0.17, 0.24, true, a.loaded_count);
   const [sheet, setSheet] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -157,16 +157,15 @@ function Panel({ a }: { a: Analysis }) {
   }
   return (
     <main className="page">
-      <div aria-hidden style={{ height: "calc(31svh - var(--safe-top))" }} />
-      <h1 className="text-[clamp(28px,8.6vw,40px)] tabular-nums">{num(a.loaded_count)} ta komment</h1>
-      <p className="mt-1 text-lg">{num(a.unique_authors)} ta alohida odam yozgan</p>
+      <div aria-hidden className="drum-gap [--gap:31svh]" />
+      <h1 className="text-[clamp(28px,8.6vw,40px)] tabular-nums">{a.comments_count === null ? `${num(a.loaded_count)} ta komment` : `Postda ${short(a.comments_count)} komment`}</h1>
+      <p className="mt-1.5 text-lg font-semibold text-turquoise-ink">Tanlovga {a.is_newest && "eng yangi "}{num(a.loaded_count)} tasi olindi</p>
       <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
         <div><dt className="text-sm text-muted">Post layklari</dt><dd className="font-display text-lg font-bold tabular-nums">{a.likes_count === null ? "Yashirilgan" : num(a.likes_count)}</dd></div>
-        {a.comments_count !== null && <div><dt className="text-sm text-muted">Postdagi jami komment</dt><dd className="font-display text-lg font-bold tabular-nums">{num(a.comments_count)}</dd></div>}
+        <div><dt className="text-sm text-muted">Alohida odamlar</dt><dd className="font-display text-lg font-bold tabular-nums">{num(a.unique_authors)}</dd></div>
       </dl>
-      {a.is_truncated ? <Note>{num(a.comments_count!)} tadan {num(a.loaded_count)} tasi yuklandi, tanlov shular ichidan.</Note>
-        : a.is_partial ? <Note>Vaqt tugagani uchun kommentlarning bir qismi yuklandi. Tanlov shular ichidan.</Note>
-        : (a.comments_count ?? 0) > a.loaded_count && <p className="mt-3 text-sm text-muted">Farqi: Instagram jami songa javob va yashirin kommentlarni ham qo‘shadi.</p>}
+      {a.is_partial ? <Note>Vaqt tugagani uchun kommentlarning bir qismi olindi. Tanlov shular ichidan.</Note>
+        : !a.is_truncated && (a.comments_count ?? 0) > a.loaded_count && <p className="mt-3 text-sm text-muted">Farqi: Instagram jami songa javob va yashirin kommentlarni ham qo‘shadi.</p>}
 
       {a.is_expired ? (
         <div className="mt-7">
@@ -177,21 +176,21 @@ function Panel({ a }: { a: Analysis }) {
         <>
           <button className="key key-main mt-7 min-h-[92px]! w-full justify-start! rounded-[26px]! text-left!" onClick={() => { haptic.tap(); setSheet(true); }}>
             <span aria-hidden className="text-[40px] leading-none">🎲</span>
-            <span><span className="font-display block text-xl">Random g‘olib</span><span className="block text-[15px] font-medium">Hamma mos kommentlardan tasodifiy</span></span>
+            <span><span className="font-display block text-xl">Random g‘olib</span><span className="block text-[15px] font-medium">Olingan {num(a.loaded_count)} tadan tasodifiy</span></span>
           </button>
           <div className="rows mt-4">
             <button className="flex min-h-[76px] w-full items-center gap-4 text-left" disabled={busy} onClick={top}>
               <span aria-hidden className="w-10 text-center text-[30px]">🏆</span>
-              <span className="flex-1"><span className="block text-[17px] font-bold">Eng ko‘p layk yig‘gan</span><span className="block text-[15px] text-muted">Birinchi o‘rin va top 10</span></span>
+              <span className="flex-1"><span className="block text-[17px] font-bold">Eng ko‘p layk yig‘gan</span><span className="block text-[15px] text-muted">Yuklangan {num(a.loaded_count)} ta ichida top 10</span></span>
               <span aria-hidden className="text-2xl text-muted">›</span>
             </button>
             <Link to={`/a/${a.id}/zero`} className="flex min-h-[76px] items-center gap-4">
               <span aria-hidden className="w-10 text-center text-[30px]">💔</span>
-              <span className="flex-1"><span className="block text-[17px] font-bold">Layk yig‘magan</span><span className="block text-[15px] text-muted">{num(a.zero_like_count)} ta kommentga layk bosilmagan</span></span>
+              <span className="flex-1"><span className="block text-[17px] font-bold">Layk yig‘magan</span><span className="block text-[15px] text-muted">Yuklangan {num(a.loaded_count)} ta ichida {num(a.zero_like_count)} tasi</span></span>
               <span aria-hidden className="text-2xl text-muted">›</span>
             </Link>
           </div>
-          <Link to={`/a/${a.id}/comments`} className="key mt-5">Hamma kommentlar</Link>
+          <Link to={`/a/${a.id}/comments`} className="key mt-5">Olingan kommentlar</Link>
           <div className="mt-3 flex flex-wrap justify-between gap-x-6">
             <button className="link" onClick={() => openLink(a.url)}>Postni ochish</button>
             <button className="link" onClick={() => setConfirm(true)}>Yangilash</button>

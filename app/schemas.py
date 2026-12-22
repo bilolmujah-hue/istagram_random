@@ -79,6 +79,7 @@ class AnalysisOut(BaseModel):
     max_comments: int
     is_truncated: bool
     is_partial: bool
+    is_newest: bool
     is_expired: bool
     owner_username: str | None
     finished_at: datetime | None
@@ -96,7 +97,7 @@ class AnalysisOut(BaseModel):
             max_comments=run.max_comments,
             is_truncated=run.status == "done" and run.loaded_count >= run.max_comments
             and (run.comments_count or 0) > run.loaded_count,
-            is_partial=run.is_partial, is_expired=run.comments_deleted_at is not None,
+            is_partial=run.is_partial, is_newest=run.is_newest, is_expired=run.comments_deleted_at is not None,
             owner_username=run.owner_username, finished_at=run.finished_at,
             error=ErrorOut(**error_payload(run.error_code or "internal")) if run.status == "failed" else None,
         )
@@ -120,6 +121,7 @@ class DrawOut(BaseModel):
     comments_count: int | None
     winners: list[CommentOut]
     reserves: list[CommentOut]
+    is_newest: bool
     is_tie: bool
     post_url: str
     created_at: datetime
@@ -133,7 +135,7 @@ class DrawOut(BaseModel):
             total_attempts=total, excluded_previous=d.excluded_previous, filters=d.filters,
             participants=d.participants, eligible_comments=d.eligible_comments, loaded_count=d.loaded_count,
             comments_count=d.comments_count, winners=[CommentOut.of_snapshot(w) for w in d.winners],
-            reserves=[CommentOut.of_snapshot(w) for w in d.reserves], is_tie=d.is_tie, post_url=d.post_url,
+            reserves=[CommentOut.of_snapshot(w) for w in d.reserves], is_newest=d.is_newest, is_tie=d.is_tie, post_url=d.post_url,
             created_at=d.created_at, public_url=f"{webapp_url}/r/{d.id}",
         )
 

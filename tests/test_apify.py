@@ -115,6 +115,8 @@ async def test_dataset_pages(apify):
 @respx.mock
 async def test_failure_reason(apify):
     assert classify_message("Post is private or deleted") == "post_unavailable"
+    real = "Scraped 0 comments from 1 post; not found: AAAAAAAAAAA; stop: the post was not found."
+    assert classify_message(real) == "post_unavailable"
     assert classify_message("Comments are turned off") == "comments_disabled"
     respx.get(f"{API}/actor-runs/r1/log").respond(text="INFO this post has no comments")
     assert await apify.failure_reason(RemoteRun("r1", "d", "succeeded")) == "no_comments"

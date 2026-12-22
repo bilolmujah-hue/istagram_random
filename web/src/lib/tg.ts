@@ -3,6 +3,7 @@ type Haptic = {
   notificationOccurred(type: "error" | "success" | "warning"): void;
   selectionChanged(): void;
 };
+type Inset = { top: number; bottom: number; left: number; right: number };
 type WebApp = {
   initData: string;
   colorScheme: "light" | "dark";
@@ -14,7 +15,12 @@ type WebApp = {
   setBackgroundColor(c: string): void;
   setBottomBarColor?(c: string): void;
   disableVerticalSwipes?(): void;
-  onEvent(e: string, cb: () => void): void;
+  isFullscreen?: boolean;
+  requestFullscreen?(): void;
+  exitFullscreen?(): void;
+  safeAreaInset?: Inset;
+  contentSafeAreaInset?: Inset;
+  onEvent(e: string, cb: (data?: { error?: string }) => void): void;
   openLink(url: string): void;
   openTelegramLink(url: string): void;
   HapticFeedback: Haptic;
@@ -37,6 +43,17 @@ export function loadTelegram(): Promise<void> {
   });
 }
 
+/** Telegram tugmalari (yopish, menyu) egallagan joy. Fullscreen'da o'zgaradi. */
+export const insets = { top: 0 };
+function applyInsets() {
+  const { safeAreaInset: a, contentSafeAreaInset: c } = tg()!;
+  for (const side of ["top", "bottom", "left", "right"] as const) {
+    const value = (a?.[side] ?? 0) + (c?.[side] ?? 0);
+    document.documentElement.style.setProperty(`--inset-${side}`, `${value}px`);
+    if (side === "top") insets.top = value;
+  }
+}
+
 export function setupTelegram() {
   const app = tg();
   const applyTheme = () => {
@@ -55,6 +72,8 @@ export function setupTelegram() {
   app.expand();
   if (app.isVersionAtLeast("7.7")) app.disableVerticalSwipes?.();
   app.onEvent("themeChanged", applyTheme);
+  applyInsets();
+  for (const event of ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged"]) app.onEvent(event, applyInsets);
 }
 
 const can = () => inTelegram() && tg()!.isVersionAtLeast("6.1");
