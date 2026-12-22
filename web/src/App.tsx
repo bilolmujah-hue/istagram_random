@@ -2,7 +2,7 @@ import { MotionConfig } from "framer-motion";
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Drum } from "./components/Drum";
-import { FullscreenButton } from "./components/FullscreenButton";
+import { Corner } from "./components/FullscreenButton";
 import { ToastProvider } from "./components/ui";
 import { inTelegram, tg } from "./lib/tg";
 import { Admin } from "./screens/Admin";
@@ -41,7 +41,7 @@ export function App() {
         {publicPage || inTelegram() ? (
           <div className="shell">
             <Navigation />
-            <FullscreenButton />
+            <Corner />
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/a/:id" element={<AnalysisScreen />} />

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, errorOf, type AppErr } from "./api";
+import { isWide } from "./stage";
 
 /** GET so'rov: yuklanish, xato va qayta urinish holatlari bilan. */
 export function useGet<T>(path: string | null) {
@@ -57,3 +58,6 @@ export function usePaged<T>(build: (offset: number) => string, key: string, pick
   }, [load, items?.length]);
   return { items, error, end, load, sentinel };
 }
+
+const onResize = (l: () => void) => { addEventListener("resize", l); return () => removeEventListener("resize", l); };
+export const useWide = () => useSyncExternalStore(onResize, () => isWide(innerWidth, innerHeight));

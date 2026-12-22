@@ -2,6 +2,7 @@ import asyncio
 import io
 import time
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -15,8 +16,9 @@ from app.db import Session
 from app.errors import AppError
 from app.main import app
 from app.models import Analysis, Comment, Draw, Run
-from app.providers.base import ProviderError, RemoteRun
-from app.services import avatars, pool, ratelimit
+from app.providers.base import ProviderError
+from app.providers.mock import MockProvider
+from app.services import avatars, collector, pool, ratelimit
 from app.services.cleanup import delete_old_comments
 from app.services.jobs import JobManager
 from tests.conftest import TOKEN, auth, init_data
@@ -77,9 +79,14 @@ async def test_foreign_data_is_hidden(client, analyze):
 async def test_full_analysis(client, analyze):
     a = await analyze("NORMAL1")
     assert a["status"] == "done" and a["loaded_count"] == 468 and a["likes_count"] == 18734
-    assert not a["is_truncated"] and 0 < a["unique_authors"] < 468
-    r = (await client.get(f"/api/analyses/{a['id']}/comments?limit=50&offset=450", headers=auth(10))).json()
-    assert r["total"] == 468 and len(r["items"]) == 18
+    people = a["unique_authors"]
+    assert 0 < people < 468 and a["target_users"] == 1000 and a["stop_reason"] == "exhausted" and a["owner_username"] == "mock_egasi"
+    assert a["how"] == f"postning {a['days']} xil kunidan olindi" and a["days"] in (3, 4) and 0 < len(a["faces"]) <= 80
+    r = (await client.get(f"/api/analyses/{a['id']}/comments?limit=100&offset={people - 18}", headers=auth(10))).json()
+    assert r["total"] == people and len(r["items"]) == 18
+    everyone = [c["username"] for o in range(0, people, 100) for c in (await client.get(
+        f"/api/analyses/{a['id']}/comments?limit=100&offset={o}", headers=auth(10))).json()["items"]]
+    assert len(everyone) == len(set(everyone)) == people  # har odam bir marta
     zero = (await client.get(f"/api/analyses/{a['id']}/comments?zero=true", headers=auth(10))).json()
     assert zero["total"] == a["zero_like_count"] and all(c["likes"] == 0 for c in zero["items"])
     new = (await client.get(f"/api/analyses/{a['id']}/comments?sort=new", headers=auth(10))).json()["items"]
@@ -87,41 +94,53 @@ async def test_full_analysis(client, analyze):
     assert (await client.get(f"/api/analyses/{a['id']}/comments?q=%25", headers=auth(10))).json()["total"] == 0
 
 
-async def test_newest_label_is_checked_not_assumed(client, analyze, monkeypatch):
-    provider = app.state.jobs.provider
-    original = provider.items
-
-    async def shuffled(dataset_id, limit):
-        for item in reversed([i async for i in original(dataset_id, limit)]):
-            yield item
-
-    monkeypatch.setattr(provider, "items", shuffled)
-    a = await analyze("BIGSHUFFLED")
-    assert a["is_truncated"] and not a["is_newest"]
-    d = (await draw(client, a["id"])).json()
-    assert d["loaded_count"] == 5000 and not d["is_newest"]
+async def test_progress_shows_real_people(client, analyze):
+    a = await analyze("SLOWPROGRESS", wait=False)
+    seen = []
+    while (now := (await client.get(f"/api/analyses/{a['id']}", headers=auth(10))).json())["status"] != "done":
+        seen.append((now["collected"], len(now["faces"])))
+        await asyncio.sleep(0.02)
+    assert seen == sorted(seen) and any(0 < n < now["unique_authors"] for n, _ in seen)
+    assert all(min(n, 1) <= faces <= min(n, 80) for n, faces in seen)
 
 
 async def test_small_post_uses_real_count(client, analyze):
     a = await analyze("SMALLPOST")
-    assert a["loaded_count"] == 4 and not a["is_truncated"] and not a["is_newest"]
+    assert a["loaded_count"] == 4 and a["how"] == "postdagi ochiq kommentlardan olindi"
 
 
 def test_pool_texts():
+    assert pool.numbers(47_586, 1000, 1000) == "Postda 47.6K komment, tanlovda 1 000 kishi"
+    assert pool.numbers(None, 40, 12) == "Tanlovda 40 kishi, qatnashdi 12"
     assert [pool.short(n) for n in (999, 4051, 47211, 10_000, 999_960, 1_096_982)] == [
         "999", "4 051", "47.2K", "10K", "1M", "1.1M"]
-    assert pool.picked_from("random", 100, True) == "Eng yangi 100 ta komment ichidan tanlandi"
-    assert pool.picked_from("zero_likes", 40, False) == "40 ta komment ichidan tanlandi"
-    assert pool.picked_from("top_likes", 100, False) == "Yuklangan 100 ta komment ichida"
+    assert pool.picked_from("random", 1000) == "1 000 kishi ichidan tanlandi"
+    assert pool.picked_from("top_likes", 40) == "Tanlovdagi 40 kishi ichida"
+    assert pool.how("days", 12) == "postning 12 xil kunidan olindi"
+    assert pool.how("newest", 1) == pool.how(None, 0) == "eng yangi kommentlardan olindi"
 
 
 async def test_hidden_likes(client, analyze):
     assert (await analyze("HIDDEN1"))["likes_count"] is None
 
 
-async def test_truncated(client, analyze):
+async def test_big_post(client, analyze):
     a = await analyze("BIGPOST")
-    assert a["is_truncated"] and a["is_newest"] and a["loaded_count"] == 5000 and a["comments_count"] == 13764
+    assert a["unique_authors"] >= 1000 and a["comments_count"] == 13764 and a["stop_reason"] == "target"
+    d = (await draw(client, a["id"])).json()
+    assert d["people"] == d["participants"] == a["unique_authors"] and d["how"] == a["how"] and len(d["reel"]) == 80
+    assert set(d["reel"][0]) == {"username", "avatar"}
+
+
+async def test_one_person_1000_comments_end_to_end(client, analyze):
+    a = await analyze("SPAMPOST")
+    assert a["loaded_count"] == 1009 and a["unique_authors"] == 10
+    seen = [(await draw(client, a["id"], again=True)).json()["winners"][0]["username"] for _ in range(10)]
+    assert len(set(seen)) == 10
+    assert (await draw(client, a["id"], again=True)).json()["code"] == "all_drawn"
+    assert (await draw(client, a["id"], unique_people=False)).json()["participants"] == 10  # o'chirib bo'lmaydi
+    top = (await client.get(f"/api/analyses/{a['id']}/top", headers=auth(10))).json()["items"]
+    assert len(top) == len({c["username"] for c in top}) == 10
 
 
 @pytest.mark.parametrize("code,error", [
@@ -136,8 +155,9 @@ async def test_failures(client, analyze, code, error):
     assert bool([t for t in app.state.sent.texts(1) if "balansi" in t]) == (error == "apify_balance")
 
 
-async def test_timeout_aborts_run(client, analyze):
-    app.state.jobs.settings = Settings(run_timeout_seconds=0)
+async def test_timeout_aborts_run(client, analyze, monkeypatch):
+    app.state.jobs.settings = Settings(run_timeout_seconds=9)
+    monkeypatch.setattr(collector, "MARGIN", 0.02)
     a = await analyze("TIMEOUT1")
     assert a["error"]["code"] == "timeout" and len(app.state.jobs.provider.aborted) == 1
 
@@ -148,22 +168,24 @@ async def test_cache_and_single_run(client, analyze):
     assert first["id"] != second["id"]
     await settle()
     await analyze("SAME1", 12)
-    assert starts == ["SAME1"]
+    once = len(starts)
+    assert app.state.jobs.provider.queries[0].exclude == () and [q.exclude for q in app.state.jobs.provider.queries].count(()) <= 2
     assert (await client.get("/api/me", headers=auth(12))).json()["used_today"] == 0
     r = await client.post(f"/api/analyses/{first['id']}/refresh", headers=auth(10))
     assert r.json()["id"] != first["id"]
     await settle()
-    assert starts == ["SAME1", "SAME1"]
+    assert len(starts) == once * 2
     assert (await client.get("/api/me", headers=auth(10))).json()["used_today"] == 2
 
 
 async def test_cache_expires(client, analyze):
     await analyze("OLDER1")
+    once = len(app.state.jobs.provider.starts)
     async with Session() as s:
         await s.execute(update(Run).values(finished_at=datetime.now(UTC) - timedelta(minutes=31)))
         await s.commit()
     await analyze("OLDER1")
-    assert len(app.state.jobs.provider.starts) == 2
+    assert len(app.state.jobs.provider.starts) == once * 2
 
 
 async def test_user_limit_under_race(client):
@@ -174,7 +196,7 @@ async def test_user_limit_under_race(client):
 
 
 async def test_global_limit(client, analyze):
-    limits = {"max_comments": 5000, "daily_limit_per_user": 5, "daily_limit_global": 1}
+    limits = {"target_users": 1000, "max_paid_comments": 1500, "daily_limit_per_user": 5, "daily_limit_global": 1}
     assert (await client.put("/api/admin/limits", json=limits, headers=auth(1))).status_code == 200
     await analyze("GLOB1")
     r = await client.post("/api/analyses", json={"url": "https://instagram.com/p/GLOB2/"}, headers=auth(11))
@@ -187,7 +209,7 @@ async def make_run(client, code, **values):
     await client.get("/api/me", headers=auth(10))
     async with Session() as s:
         run = Run(id=uuid.uuid4(), shortcode=code, url=f"https://www.instagram.com/p/{code}/", requested_by=10,
-                  max_comments=100, **values)
+                  target_users=1000, max_comments=100, **values)
         s.add(run)
         await s.flush()
         s.add(Analysis(id=uuid.uuid4(), user_id=10, run_id=run.id))
@@ -201,52 +223,83 @@ async def reload(run_id):
 
 
 async def test_resume_uses_saved_run_id(client):
-    now = datetime.now(UTC)
-    rid = await make_run(client, "RESUME1", status="collecting", external_run_id="mock-9-RESUME1",
-                         dataset_id="mock-9-RESUME1", start_attempted_at=now)
+    parts = [{"lane": "newest", "limit": 100, "id": "mock-9-SMALLRESUME", "dataset": "mock-9-SMALLRESUME"}]
+    rid = await make_run(client, "SMALLRESUME", status="collecting", parts=parts, start_attempted_at=datetime.now(UTC),
+                         worker="olgan-jarayon", heartbeat_at=datetime.now(UTC) - timedelta(minutes=1))
     assert await app.state.jobs.resume() == 1
     await settle()
-    assert (await reload(rid)).status == "done" and app.state.jobs.provider.starts == []
+    run = await reload(rid)
+    assert run.status == "done" and run.loaded_count == 4 and run.parts[0] == parts[0]
     assert any("tayyor" in t for t in app.state.sent.texts(10))
 
 
-async def test_unknown_start_never_pays_twice(client):
-    rid = await make_run(client, "LOST1", start_attempted_at=datetime.now(UTC))
+async def test_unknown_start_is_charged_to_budget(client):
+    """Server start bilan javob orasida o'chgan: o'sha pul ketgan deb hisoblanadi."""
+    rid = await make_run(client, "LOST1", start_attempted_at=datetime.now(UTC), parts=[{"lane": "newest", "limit": 100}])
     await app.state.jobs.resume()
     await settle()
     run = await reload(rid)
-    assert (run.status, run.error_code) == ("failed", "network") and app.state.jobs.provider.starts == []
+    assert run.status == "failed" and app.state.jobs.provider.starts == []
 
 
-async def test_ambiguous_start_is_looked_up(client, monkeypatch):
-    provider, calls = app.state.jobs.provider, []
-
-    async def start(url, limit):
-        calls.append(url)
-        raise ProviderError("network", "ReadTimeout", ambiguous=True)
-
-    async def find(url, since):
-        return RemoteRun("mock-1-AMBIG1", "mock-1-AMBIG1", "running")
-
-    monkeypatch.setattr(provider, "start", start)
-    monkeypatch.setattr(provider, "find_started", find)
-    rid = await make_run(client, "AMBIG1")
+async def test_budget_survives_restart(client):
+    rid = await make_run(client, "BIGHALF", start_attempted_at=datetime.now(UTC), parts=[{"lane": "newest", "limit": 70}])
     await app.state.jobs.resume()
     await settle()
-    assert (await reload(rid)).status == "done" and len(calls) == 1
+    run = await reload(rid)
+    assert run.status == "done" and run.paid_count == 100 and sum(q.limit for q in app.state.jobs.provider.queries) <= 30
+
+
+async def test_total_time_includes_restarts(client):
+    rid = await make_run(client, "OLDSTART", start_attempted_at=datetime.now(UTC) - timedelta(minutes=6))
+    await app.state.jobs.resume()
+    await settle()
+    run = await reload(rid)
+    assert (run.status, run.error_code) == ("failed", "timeout") and app.state.jobs.provider.starts == []
 
 
 async def test_two_processes_share_one_run(client):
     rid = await make_run(client, "TWIN1")
-    other = JobManager(app.state.jobs.provider, app.state.jobs.settings, app.state.telegram)
-    other.lookup_delay = 0.01
-    app.state.jobs.start_grace = 5
-    app.state.jobs.spawn(rid)
+    jobs = app.state.jobs
+    other = JobManager(jobs.provider, jobs.settings, app.state.telegram)
+    other.lease_poll = 0.02
+    jobs.spawn(rid)
     other.spawn(rid)
     await asyncio.gather(settle(), other.wait(rid))
-    assert app.state.jobs.provider.starts == ["TWIN1"] and (await reload(rid)).status == "done"
+    run = await reload(rid)
+    assert run.status == "done" and sum(q.limit for q in jobs.provider.queries) <= 100
     async with Session() as s:
-        assert await s.scalar(select(func.count()).select_from(Comment)) == 100
+        assert await s.scalar(select(func.count()).select_from(Comment)) == run.loaded_count <= 100
+
+
+async def test_likes_from_backup_and_fallback(client, monkeypatch):
+    jobs = app.state.jobs
+    jobs.backup = MockProvider(0.02)
+    jobs.backup.poll_interval, jobs.backup.cost_per_1000 = 0.01, 0.4
+    hide = jobs.provider.items
+
+    async def no_likes(dataset, offset):
+        items, read = await hide(dataset, offset)
+        return [replace(i, post_likes=None) for i in items], read
+
+    monkeypatch.setattr(jobs.provider, "items", no_likes)
+    rid = await make_run(client, "SMALLLIKES")
+    await jobs.resume()
+    await settle()
+    run = await reload(rid)
+    assert run.likes_count == 18734 and [q.limit for q in jobs.backup.queries] == [1]
+    assert run.cost_usd == pytest.approx(run.paid_count * 0.00025 + 0.0014)
+
+    async def gone(query, timeout):  # noqa: ASYNC109
+        raise ProviderError("apify_config", "actor-not-found")
+
+    monkeypatch.setattr(jobs.provider, "start", gone)
+    rid = await make_run(client, "BIGFALLBACK")
+    await jobs.resume()
+    await settle()
+    run = await reload(rid)
+    assert run.status == "done" and run.method == "newest" and run.loaded_count == 62  # 100 * 0.25 / 0.40
+    assert run.cost_usd <= 100 * 0.00025 + 0.0014 + 1e-9
 
 
 # --- tanlov ---
@@ -282,7 +335,7 @@ async def test_top_and_zero_modes(client, analyze):
     assert d1["id"] == d2["id"] and d1["is_tie"]
     assert d1["winners"][0]["comment_id"] == top["items"][0]["comment_id"]
     z = (await draw(client, a["id"], "zero_likes", winners=10)).json()
-    assert all(w["likes"] == 0 for w in z["winners"]) and z["eligible_comments"] == a["zero_like_count"]
+    assert all(w["likes"] == 0 for w in z["winners"]) and z["participants"] == a["zero_like_count"]
 
 
 async def test_count_matches_draw(client, analyze):
@@ -357,7 +410,7 @@ async def test_share(client, analyze):
     assert (await client.post(f"/api/draws/{d['id']}/share", headers=auth(10))).json() == {"ok": True}
     call = app.state.sent.calls[0]
     assert call.chat_id == 10 and d["public_url"] in call.caption
-    assert "468 ta komment ichidan tanlandi" in call.caption
+    assert f"{d['people']} kishi ichidan tanlandi, {d['how']}" in call.caption
     assert Image.open(io.BytesIO(call.photo.data)).size == (1080, 1920)
     app.state.sent.error = TelegramForbiddenError(method=call, message="blocked")
     assert (await client.post(f"/api/draws/{d['id']}/share", headers=auth(10))).json()["code"] == "bot_blocked"
@@ -368,11 +421,11 @@ async def test_admin(client, analyze):
     await analyze("PRIVATE2")
     assert (await client.get("/api/admin", headers=auth(10))).status_code == 403
     o = (await client.get("/api/admin", headers=auth(1))).json()
-    assert o["runs_today"] == 2 and o["failed_today"] == 1 and o["cost_today"] == pytest.approx(0.1882)
+    assert o["runs_today"] == 2 and o["failed_today"] == 1 and 0.468 * 0.25 <= o["cost_today"] <= 1.5 * 0.25
     assert o["errors"][0]["code"] == "post_unavailable"
     users = (await client.get("/api/admin/users?q=user10", headers=auth(1))).json()
     assert users[0]["runs_total"] == 2
-    zero = {"max_comments": 0, "daily_limit_per_user": 5, "daily_limit_global": 1}
+    zero = {"target_users": 1000, "max_paid_comments": 0, "daily_limit_per_user": 5, "daily_limit_global": 1}
     assert (await client.put("/api/admin/limits", json=zero, headers=auth(1))).status_code == 422
     assert (await client.patch("/api/admin/users/10", json={"is_blocked": True}, headers=auth(10))).status_code == 403
     await client.patch("/api/admin/users/10", json={"is_blocked": True}, headers=auth(1))
@@ -427,7 +480,7 @@ def test_config_guards():
     with pytest.raises(RuntimeError):
         Settings(provider="apify", railway_environment_name="production", webhook_secret="").check()
     with pytest.raises(ValueError):
-        Settings(max_comments=0)
+        Settings(max_paid_comments=0)
     assert to_async_url("postgres://u:p@h/d") == "postgresql+asyncpg://u:p@h/d"
     assert Settings(webapp_url="x.up.railway.app/").webapp_url == "https://x.up.railway.app"
 

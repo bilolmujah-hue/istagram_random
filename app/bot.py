@@ -29,7 +29,7 @@ from app.models import ACTIVE, Analysis, Draw, Run
 from app.services.analyses import submit
 from app.services.avatars import AvatarService
 from app.services.card import render_card
-from app.services.pool import number, picked_from, pool_text, short
+from app.services.pool import how, number, numbers, picked_from, short
 from app.services.ratelimit import throttle
 
 log = logging.getLogger(__name__)
@@ -152,7 +152,7 @@ class Telegram:
                 )
                 await session.commit()
             await message.answer(
-                "Kommentlar yig‘ilmoqda. Odatda 1-2 daqiqa ketadi, tayyor bo‘lganda yozaman.",
+                "Kommentlar yig‘ilmoqda. Odatda 1-5 daqiqa ketadi, tayyor bo‘lganda yozaman.",
                 reply_markup=self.button("Jarayonni ko‘rish", path),
             )
         else:
@@ -160,15 +160,14 @@ class Telegram:
 
     @staticmethod
     def _summary(run: Run) -> str:
-        likes = "yashirilgan" if run.likes_count is None else number(run.likes_count)
+        likes = "noma’lum" if run.likes_count is None else number(run.likes_count)
         lines = [
             "<b>Kommentlar tayyor</b>", "", f"❤️ Layklar: {likes}",
         ]
         if run.comments_count is not None:
             lines.append(f"💬 Postda: {short(run.comments_count)} komment")
         lines += [
-            f"🎲 Tanlovga olindi: {pool_text(run.loaded_count, run.is_newest)}",
-            f"👥 Alohida odamlar: {number(run.unique_authors)}",
+            f"👥 Tanlovda: {number(run.unique_authors)} kishi", "", f"Odamlar {how(run.method, run.days)}. Har kimga bitta imkoniyat.",
         ]
         return "\n".join(lines)
 
@@ -253,7 +252,8 @@ class Telegram:
             await self.bot.send_photo(
                 user_id, BufferedInputFile(png, f"natija-{draw.id}.png"),
                 caption=f"🏆 {label}: <b>{escape(names)}</b>\n"
-                f"{picked_from(draw.mode, draw.loaded_count, draw.is_newest)}\n\nTekshirish: {public_url}",
+                f"{picked_from(draw.mode, draw.participants)}, {how(draw.method, draw.days)}\n"
+            f"{numbers(draw.comments_count, draw.people or draw.participants, draw.participants)}\n\nTekshirish: {public_url}",
             )
         except TelegramForbiddenError as exc:
             raise AppError("bot_blocked") from exc

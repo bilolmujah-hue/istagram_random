@@ -10,7 +10,8 @@ from app.models import AppSetting, Run, User
 
 TASHKENT = timezone(timedelta(hours=5))
 BOUNDS = {
-    "max_comments": (1, APIFY_MAX_COMMENTS),
+    "target_users": (1, APIFY_MAX_COMMENTS),
+    "max_paid_comments": (1, APIFY_MAX_COMMENTS),
     "daily_limit_per_user": (0, 1000),
     "daily_limit_global": (0, 100_000),
 }

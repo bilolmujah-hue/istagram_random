@@ -1,4 +1,3 @@
-from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
@@ -11,10 +10,23 @@ class CommentItem:
     text: str
     likes: int
     posted_at: datetime | None
+    owner_id: str | None = None
     avatar_url: str | None = None
     is_verified: bool = False
+    post_owner: str | None = None
     post_likes: int | None = None
     post_comments: int | None = None
+
+
+@dataclass(frozen=True)
+class Query:
+    """Bitta pullik so'rov. limit - ko'pi bilan nechta kommentga pul to'lanadi."""
+
+    url: str
+    limit: int
+    newer: datetime | None = None
+    older: datetime | None = None
+    exclude: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -26,7 +38,10 @@ class RemoteRun:
 
 
 class ProviderError(Exception):
-    """code - app.errors dagi kalit. ambiguous: so'rov yetib borgan-bormagani noma'lum."""
+    """code - app.errors dagi kalit, yoki "busy": parallel run'lar chegarasi to'lgan.
+
+    ambiguous: so'rov yetib borgan-bormagani noma'lum, ya'ni pul ketgan bo'lishi mumkin.
+    """
 
     def __init__(self, code: str, detail: str = "", ambiguous: bool = False) -> None:
         super().__init__(f"{code}: {detail}")
@@ -37,18 +52,19 @@ class ProviderError(Exception):
 
 class CommentProvider(Protocol):
     poll_interval: float
+    cost_per_1000: float
 
-    async def start(self, url: str, limit: int) -> RemoteRun: ...
-
-    async def find_started(self, url: str, since: datetime) -> RemoteRun | None:
-        """Javobi yo'qolgan start so'rovi aslida run ochgan bo'lsa, o'shani topadi."""
+    def born(self, url: str) -> datetime | None:
+        """Post qachon chiqqani (bepul, tarmoqsiz)."""
         ...
+
+    async def start(self, query: Query, timeout: int) -> RemoteRun: ...  # noqa: ASYNC109
 
     async def get(self, run_id: str) -> RemoteRun: ...
 
-    async def count(self, dataset_id: str) -> int: ...
-
-    def items(self, dataset_id: str, limit: int) -> AsyncIterator[CommentItem]: ...
+    async def items(self, dataset_id: str, offset: int) -> tuple[list[CommentItem], int]:
+        """offset'dan keyingi kommentlar va o'qilgan qatorlar soni (yaroqsizlari ham sanaladi)."""
+        ...
 
     async def abort(self, run_id: str) -> None: ...
 

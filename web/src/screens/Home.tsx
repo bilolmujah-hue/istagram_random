@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ErrorView, Skeletons, useToast } from "../components/ui";
 import { api, errorOf, type Analysis, type AppErr, type Me } from "../lib/api";
-import { date, num } from "../lib/format";
+import { date, num, people } from "../lib/format";
 import { useGet } from "../lib/hooks";
 import { useDrum } from "../lib/stage";
 import { haptic } from "../lib/tg";
@@ -19,7 +19,7 @@ export function AnalysisLine({ a }: { a: Analysis }) {
         <span className="block text-sm text-muted">{date(a.created_at)}</span>
       </span>
       <span className="shrink-0 text-right text-[15px] font-semibold">
-        {a.status === "done" ? `${num(a.loaded_count)} komment` : <span className={a.status === "failed" ? "text-danger" : "text-turquoise-ink"}>{STATUS[a.status]}</span>}
+        {a.status === "done" ? people(a.unique_authors) : <span className={a.status === "failed" ? "text-danger" : "text-turquoise-ink"}>{STATUS[a.status]}</span>}
       </span>
     </Link>
   );
@@ -73,7 +73,7 @@ export function Home() {
     <main className="page">
       <div aria-hidden className="drum-gap [--gap:39svh]" />
       <h1 className="text-[clamp(24px,7vw,34px)]">G‘olib kommentlar ichida</h1>
-      <p className="mt-2.5 text-muted">Post yoki reel havolasini qo‘ying, g‘olibni adolatli tanlab beramiz.</p>
+      <p className="mt-2.5 text-muted">Havolani qo‘ying: har xil odamlarni yig‘amiz va har biriga bitta imkoniyat beramiz.</p>
       <form className="mt-5" onSubmit={(e: FormEvent) => { e.preventDefault(); void start(url); }}>
         <div className={`flex items-center rounded-[20px] border-[1.5px] bg-surface p-1.5 focus-within:border-turquoise ${error ? "border-danger" : "border-line"}`}>
           <input ref={input} aria-label="Instagram havolasi" aria-invalid={Boolean(error)} className="h-12 min-w-0 flex-1 bg-transparent px-3 outline-none placeholder:text-muted"

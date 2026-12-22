@@ -1,7 +1,4 @@
-"""Tanlov qaysi kommentlar ichida o'tganini hamma joyda bir xil va rost yozish uchun."""
-
-from collections.abc import Sequence
-from datetime import datetime
+"""Tanlov kimlar ichida o'tgani va ular qanday olingani: hamma joyda bir xil va rost matn."""
 
 
 def number(value: int) -> str:
@@ -16,17 +13,27 @@ def short(value: int) -> str:
     return f"{scaled:.1f}".removesuffix(".0") + unit
 
 
-def is_newest_first(times: Sequence[datetime | None]) -> bool:
-    known = [t for t in times if t is not None]
-    return bool(known) and len(known) == len(times) and all(a >= b for a, b in zip(known, known[1:], strict=False))
+def how(method: str | None, days: int) -> str:
+    if method == "days":
+        return f"postning {days} xil kunidan olindi"
+    if method == "all":
+        return "postdagi ochiq kommentlardan olindi"
+    if method == "mixed":
+        return "eng yangi va eskiroq kommentlardan olindi"
+    return "eng yangi kommentlardan olindi"
 
 
-def pool_text(count: int, newest: bool) -> str:
-    return f"{'eng yangi ' if newest else ''}{number(count)} ta komment"
-
-
-def picked_from(mode: str, count: int, newest: bool) -> str:
-    text = pool_text(count, newest)
+def picked_from(mode: str, participants: int) -> str:
     if mode == "top_likes":
-        return f"Yuklangan {text} ichida"
-    return f"{text[0].upper()}{text[1:]} ichidan tanlandi"
+        return f"Tanlovdagi {number(participants)} kishi ichida"
+    return f"{number(participants)} kishi ichidan tanlandi"
+
+
+def numbers(comments: int | None, people: int, participants: int) -> str:
+    """Postda 47.5K komment, tanlovda 1 000 kishi"""
+    text = f"tanlovda {number(people)} kishi"
+    if comments is not None:
+        text = f"Postda {short(comments)} komment, {text}"
+    if participants != people:
+        text += f", qatnashdi {number(participants)}"
+    return text[0].upper() + text[1:]

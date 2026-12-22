@@ -111,7 +111,7 @@ ERRORS: dict[str, ErrorText] = {
     ),
     "no_participants": ErrorText(
         "Mos ishtirokchi yo‘q",
-        "Bu shartlarga birorta ham komment mos kelmadi. Shartlarni yumshating.",
+        "Bu shartlarga hech kim mos kelmadi. Shartlarni yumshating.",
         "edit_filters", 422,
     ),
     "too_many_winners": ErrorText(

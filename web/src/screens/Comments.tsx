@@ -4,7 +4,7 @@ import { CommentRow } from "../components/CommentRow";
 import { FiltersSheet } from "../components/FiltersSheet";
 import { Empty, ErrorView, Skeletons } from "../components/ui";
 import type { Analysis, Comment } from "../lib/api";
-import { num, poolText } from "../lib/format";
+import { num, people } from "../lib/format";
 import { useGet, usePaged } from "../lib/hooks";
 import { useDrum, useFlatBackground } from "../lib/stage";
 import { haptic } from "../lib/tg";
@@ -30,7 +30,7 @@ function CommentList({ id, query, empty, onTotal }: { id: string; query: string;
 
 export function Comments() {
   useFlatBackground();
-  useDrum("idle", 0.1, 0.2, false);
+  useDrum("idle", 0.1, 0.2, { visible: false });
   const id = useParams().id!;
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
@@ -44,7 +44,7 @@ export function Comments() {
     <main className="page page-list">
       <h1 className="text-2xl">Kommentlar</h1>
       <div aria-hidden className="fixed inset-x-0 top-0 z-10 h-(--safe-top) bg-bg" />
-      <p aria-live="polite" className="mt-1 text-muted">{total === null ? "Yuklanmoqda" : q ? `${num(total)} ta topildi` : `Yuklangan ${num(total)} ta`}</p>
+      <p aria-live="polite" className="mt-1 text-muted">{total === null ? "Yuklanmoqda" : q ? `${num(total)} ta topildi` : `${people(total)}, har biridan bitta komment`}</p>
       <div className="sticky top-(--safe-top) z-10 -mx-5 bg-bg px-5 py-3 wide:grid wide:grid-cols-[1fr_340px] wide:items-center wide:gap-5">
         <input type="search" className="field" aria-label="Komment yoki username qidirish" placeholder="Komment yoki username" value={text} maxLength={100} onChange={(e) => setText(e.target.value)} />
         <div className="mt-3 grid grid-cols-3 wide:mt-0 gap-1 rounded-2xl bg-surface p-1" role="group" aria-label="Saralash">
@@ -60,7 +60,7 @@ export function Comments() {
 }
 
 export function ZeroLikes() {
-  useDrum("idle", 0.1, 0.2, false);
+  useDrum("idle", 0.1, 0.2, { visible: false });
   const id = useParams().id!;
   const { data, error, reload } = useGet<Analysis>(`/analyses/${id}`);
   const [sheet, setSheet] = useState(false);
@@ -68,10 +68,10 @@ export function ZeroLikes() {
   if (!data) return <main className="page page-list"><Skeletons count={6} /></main>;
   return (
     <main className="page page-list">
-      <h1 className="text-[clamp(26px,7.800vw,36px)]">{num(data.zero_like_count)} ta komment layk olmagan</h1>
-      <p className="mt-2 text-muted">Yuklangan {poolText(data.loaded_count, data.is_newest)} ichida. G‘olibni faqat shu layksizlardan tanlash mumkin.</p>
+      <h1 className="text-[clamp(26px,7.800vw,36px)]">{people(data.zero_like_count)} layk olmagan</h1>
+      <p className="mt-2 text-muted">Tanlovdagi {people(data.unique_authors)} ichida. G‘olibni faqat shu layksizlardan tanlash mumkin.</p>
       {data.zero_like_count > 0 && !data.is_expired && <button className="key key-main mt-5 w-full wide:w-[360px]" onClick={() => { haptic.tap(); setSheet(true); }}>🎲 Shulardan random tanlash</button>}
-      <div className="mt-5"><CommentList id={id} query="zero=true&sort=new" empty={["Hammaga layk bosilgan", "Yuklangan kommentlar ichida layksizi yo‘q."]} /></div>
+      <div className="mt-5"><CommentList id={id} query="zero=true&sort=new" empty={["Hammaga layk bosilgan", "Tanlovdagi kommentlar ichida layksizi yo‘q."]} /></div>
       <FiltersSheet analysis={data} mode="zero_likes" open={sheet} onClose={() => setSheet(false)} />
     </main>
   );

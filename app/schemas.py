@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.errors import error_payload
 from app.models import ACTIVE, Analysis, Comment, Draw
 from app.services.avatars import proxied
+from app.services.pool import how
 from app.services.selection import Entry, Filters
 
 
@@ -43,7 +44,7 @@ class CommentOut(BaseModel):
 
     @classmethod
     def of_snapshot(cls, s: dict[str, Any]) -> "CommentOut":
-        return cls(**{k: v for k, v in s.items() if k != "avatar_url"}, avatar=proxied(s.get("avatar_url")))
+        return cls(**{k: v for k, v in s.items() if k not in ("avatar_url", "owner_id")}, avatar=proxied(s.get("avatar_url")))
 
 
 class CommentsOut(BaseModel):
@@ -63,6 +64,17 @@ class ErrorOut(BaseModel):
     action: str
 
 
+class FaceOut(BaseModel):
+    """Shardagi odam."""
+
+    username: str
+    avatar: str | None
+
+    @classmethod
+    def of(cls, p: dict[str, Any]) -> "FaceOut":
+        return cls(username=p["username"], avatar=proxied(p.get("avatar_url")))
+
+
 class AnalysisOut(BaseModel):
     id: uuid.UUID
     url: str
@@ -76,17 +88,18 @@ class AnalysisOut(BaseModel):
     zero_like_count: int
     likes_count: int | None
     comments_count: int | None
-    max_comments: int
-    is_truncated: bool
-    is_partial: bool
-    is_newest: bool
+    target_users: int
+    days: int
+    how: str
+    stop_reason: str | None
+    faces: list[FaceOut] = Field(default_factory=list)
     is_expired: bool
     owner_username: str | None
     finished_at: datetime | None
     error: ErrorOut | None
 
     @classmethod
-    def of(cls, a: Analysis) -> "AnalysisOut":
+    def of(cls, a: Analysis, faces: bool = False) -> "AnalysisOut":
         run = a.run
         end = run.finished_at or datetime.now(UTC)
         return cls(
@@ -94,10 +107,9 @@ class AnalysisOut(BaseModel):
             elapsed_seconds=max(0, int((end - run.created_at).total_seconds())),
             collected=run.collected, loaded_count=run.loaded_count, unique_authors=run.unique_authors,
             zero_like_count=run.zero_like_count, likes_count=run.likes_count, comments_count=run.comments_count,
-            max_comments=run.max_comments,
-            is_truncated=run.status == "done" and run.loaded_count >= run.max_comments
-            and (run.comments_count or 0) > run.loaded_count,
-            is_partial=run.is_partial, is_newest=run.is_newest, is_expired=run.comments_deleted_at is not None,
+            target_users=run.target_users, days=run.days, how=how(run.method, run.days), stop_reason=run.stop_reason,
+            faces=[FaceOut.of(p) for p in run.preview] if faces else [],
+            is_expired=run.comments_deleted_at is not None,
             owner_username=run.owner_username, finished_at=run.finished_at,
             error=ErrorOut(**error_payload(run.error_code or "internal")) if run.status == "failed" else None,
         )
@@ -121,12 +133,13 @@ class DrawOut(BaseModel):
     comments_count: int | None
     winners: list[CommentOut]
     reserves: list[CommentOut]
-    is_newest: bool
+    people: int  # tanlovga olingan hamma odam
+    how: str
     is_tie: bool
     post_url: str
     created_at: datetime
     public_url: str
-    reel: list[str] = Field(default_factory=list)  # faqat animatsiya uchun nomlar
+    reel: list[FaceOut] = Field(default_factory=list)  # faqat animatsiya uchun
 
     @classmethod
     def of(cls, d: Draw, total: int, webapp_url: str, public: bool = False) -> "DrawOut":
@@ -135,7 +148,8 @@ class DrawOut(BaseModel):
             total_attempts=total, excluded_previous=d.excluded_previous, filters=d.filters,
             participants=d.participants, eligible_comments=d.eligible_comments, loaded_count=d.loaded_count,
             comments_count=d.comments_count, winners=[CommentOut.of_snapshot(w) for w in d.winners],
-            reserves=[CommentOut.of_snapshot(w) for w in d.reserves], is_newest=d.is_newest, is_tie=d.is_tie, post_url=d.post_url,
+            reserves=[CommentOut.of_snapshot(w) for w in d.reserves], people=d.people or d.participants, how=how(d.method, d.days),
+            is_tie=d.is_tie, post_url=d.post_url,
             created_at=d.created_at, public_url=f"{webapp_url}/r/{d.id}",
         )
 
@@ -157,11 +171,12 @@ class MeOut(BaseModel):
     is_admin: bool
     used_today: int
     daily_limit: int
-    max_comments: int
+    target_users: int
 
 
 class LimitsIn(BaseModel):
-    max_comments: int
+    target_users: int
+    max_paid_comments: int
     daily_limit_per_user: int
     daily_limit_global: int
 

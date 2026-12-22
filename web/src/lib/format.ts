@@ -6,11 +6,12 @@ export function short(n: number) {
   const [value, unit] = n >= 999_950 ? [n / 1e6, "M"] : [n / 1e3, "K"];
   return value.toFixed(1).replace(/\.0$/, "") + unit;
 }
-export const poolText = (count: number, newest: boolean) => `${newest ? "eng yangi " : ""}${num(count)} ta komment`;
-export function pickedFrom(mode: string, count: number, newest: boolean) {
-  const text = poolText(count, newest);
-  return mode === "top_likes" ? `Yuklangan ${text} ichida` : `${text[0].toUpperCase()}${text.slice(1)} ichidan tanlandi`;
-}
+export const people = (count: number) => `${num(count)} kishi`;
+export const pickedFrom = (mode: string, count: number) => (mode === "top_likes" ? `Tanlovdagi ${people(count)} ichida` : `${people(count)} ichidan tanlandi`);
+/** Postda 47.5K komment, tanlovda 1 000 kishi */
+export const numbers = (d: { comments_count: number | null; people: number; participants: number }) =>
+  capital(`${d.comments_count === null ? "" : `postda ${short(d.comments_count)} komment, `}tanlovda ${people(d.people)}${d.participants === d.people ? "" : `, qatnashdi ${num(d.participants)}`}`);
+export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 export function date(iso: string, withTime = true) {
   const d = new Date(iso);

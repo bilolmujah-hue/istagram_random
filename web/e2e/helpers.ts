@@ -10,6 +10,11 @@ export function hash(id: number, name = "Ali", theme: "dark" | "light" = "dark")
   return "#" + new URLSearchParams({ tgWebAppData: new URLSearchParams(data).toString(), tgWebAppVersion: "8.0", tgWebAppPlatform: "ios", tgWebAppThemeParams: JSON.stringify(colors) });
 }
 export async function open(page: Page, id: number, opts: { path?: string; theme?: "dark" | "light"; drum?: "3d" | "css" } = {}) {
+  // Soxta avatar: har odamga o'z rangidagi siluet
+  await page.route("**/api/avatar?**", (route) => {
+    const seed = [...route.request().url()].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
+    return route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="hsl(${seed} 55% 45%)"/><circle cx="75" cy="58" r="28" fill="hsl(${seed} 60% 82%)"/><ellipse cx="75" cy="140" rx="50" ry="42" fill="hsl(${(seed + 140) % 360} 55% 35%)"/></svg>` });
+  });
   await page.addInitScript((d) => localStorage.setItem("ir:drum", d), opts.drum ?? "css");
   await page.goto((opts.path ?? "/") + hash(id, "Ali", opts.theme));
 }

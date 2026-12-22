@@ -19,7 +19,7 @@ async def load_entries(session: AsyncSession, run_id: uuid.UUID) -> list[Entry]:
         return _cache[run_id]
     rows = await session.execute(
         select(Comment.comment_id, Comment.username, Comment.text, Comment.likes, Comment.posted_at,
-               Comment.avatar_url, Comment.is_verified)
+               Comment.avatar_url, Comment.is_verified, Comment.owner_id)
         .where(Comment.run_id == run_id)
     )
     entries = [Entry(*row) for row in rows]
@@ -56,6 +56,7 @@ async def create_draw(
         "user_id": user.id, "analysis_id": analysis.id, "shortcode": run.shortcode, "post_url": run.url,
         "mode": mode, "attempt": (history[-1].attempt if history else 0) + 1,
         "loaded_count": run.loaded_count, "comments_count": run.comments_count, "is_newest": run.is_newest,
+        "people": run.unique_authors if run.method else None, "method": run.method, "days": run.days,
     }
     if mode == "top_likes":
         # Natija aniq hisob, tasodif emas: bir tahlil uchun bitta yozuv yetadi
@@ -63,7 +64,7 @@ async def create_draw(
             return same
         ranked, tie = top_liked(entries)
         if not ranked or ranked[0].likes == 0:
-            raise AppError("no_participants", "Bu postda hali birorta komment layk olmagan.")
+            raise AppError("no_participants", "Tanlovdagi odamlarning birorta kommenti layk olmagan.")
         draw = Draw(
             **common, filters={}, participants=count_people(entries), eligible_comments=len(entries),
             winners=[snapshot(ranked[0])], reserves=[], is_tie=tie,
@@ -71,7 +72,7 @@ async def create_draw(
     else:
         filters = mode_filters(mode, filters)
         previous = (
-            {w["username"] for d in history for w in [*d.winners, *d.reserves]} if again else set()
+            {w[k] for d in history for w in [*d.winners, *d.reserves] for k in ("username", "owner_id") if w.get(k)} if again else set()
         )
         outcome = pick(entries, filters, previous)
         draw = Draw(

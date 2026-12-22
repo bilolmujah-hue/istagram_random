@@ -5,8 +5,8 @@ import httpx
 import pytest
 import respx
 
-from app.providers.apify import API, ApifyProvider, classify_message, parse_item
-from app.providers.base import ProviderError, RemoteRun
+from app.providers.apify import API, ApifyProvider, classify_message, parse_item, shortcode_date
+from app.providers.base import ProviderError, Query, RemoteRun
 
 ACTOR = "luzivanlt~instagram-comments-scraper"
 RUNS = f"{API}/acts/{ACTOR}/runs"
@@ -30,7 +30,12 @@ def test_parse_item():
     item = parse_item(ROW)
     assert item.username == "jul14n.v1b3" and item.likes == 3 and item.is_verified
     assert item.posted_at == datetime(2026, 10, 4, 17, 15, 6, tzinfo=UTC)
-    assert item.post_likes == 1099990
+    assert item.post_likes == 1099990 and item.owner_id == "20"
+    new = {**ROW, "id": "5", "postOwnerUsername": "Egasi"}
+    del new["commentId"], new["postLikesCount"]
+    item = parse_item(new)
+    assert (item.comment_id, item.post_owner, item.post_likes) == ("5", "egasi", None)
+    assert parse_item({"type": "status", "message": "no comments"}) is None
 
 
 @pytest.mark.parametrize("value", [None, "", -1])
@@ -44,32 +49,54 @@ def test_parse_item_tolerates_gaps():
     assert item.text == "" and item.posted_at is None and item.likes == 0
 
 
+def test_post_date_from_shortcode():
+    assert shortcode_date("Df1nDHnx371") == datetime(2026, 11, 17, 9, 28, 52, 904000, tzinfo=UTC)
+    assert shortcode_date("zzzzzzzzzzz") is None and shortcode_date("A") is None
+
+
 @respx.mock
-async def test_start(apify):
+async def test_start_backup_actor(apify):
     route = respx.post(RUNS).respond(201, json={"data": {"id": "r1", "status": "READY", "defaultDatasetId": "d1"}})
-    assert await apify.start(URL, 50) == RemoteRun("r1", "d1", "running")
+    assert await apify.start(Query(URL, 50), 60) == RemoteRun("r1", "d1", "running")
     request = route.calls[0].request
     assert json.loads(request.content) == {"postUrls": URL, "maxCommentsPerPost": 50}
     assert request.headers["authorization"] == "Bearer SECRET-TOKEN" and "SECRET" not in str(request.url)
-    assert "maxTotalChargeUsd" in str(request.url)
+    assert request.url.params["timeout"] == "60" and float(request.url.params["maxTotalChargeUsd"]) > 0
+
+
+@respx.mock
+async def test_start_main_actor():
+    p = ApifyProvider("T", "laptime/instagram-comments-scraper")
+    route = respx.post(f"{API}/acts/laptime~instagram-comments-scraper/runs").respond(
+        201, json={"data": {"id": "r1", "status": "READY", "defaultDatasetId": "d1"}})
+    old, new = datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 12, 1, 5, tzinfo=UTC)
+    await p.start(Query(URL, 40, old, new, ("a", "b")), 90)
+    data = json.loads(route.calls[0].request.content)
+    assert data == {
+        "directUrls": [URL], "resultsLimit": 40, "sortBy": "newest", "telemetry": False, "maxCommentsToScan": 100_000,
+        "newerThan": "2026-11-01T00:00:00Z", "olderThan": "2026-12-01T05:00:00Z", "excludeUsernames": ["a", "b"],
+    }
+    assert not {"instagramCookies", "includeNestedComments"} & set(data)
+    await p.close()
 
 
 async def test_zero_limit_is_refused(apify):
     with pytest.raises(ValueError):
-        await apify.start(URL, 0)
+        await apify.start(Query(URL, 0), 60)
 
 
 @respx.mock
 @pytest.mark.parametrize("status,body,code,ambiguous", [
     (402, {"error": {"type": "not-enough-usage-to-run-paid-actor", "message": "x"}}, "apify_balance", False),
     (403, {"error": {"type": "x", "message": "Monthly usage hard limit exceeded"}}, "apify_balance", False),
+    (402, {"error": {"type": "concurrent-runs-limit-exceeded", "message": "x"}}, "busy", False),
     (401, {"error": {"type": "token-not-valid"}}, "apify_config", False),
     (502, {}, "network", True),
 ])
 async def test_start_errors(apify, status, body, code, ambiguous):
     route = respx.post(RUNS).respond(status, json=body)
     with pytest.raises(ProviderError) as e:
-        await apify.start(URL, 50)
+        await apify.start(Query(URL, 50), 60)
     assert (e.value.code, e.value.ambiguous, route.call_count) == (code, ambiguous, 1)
 
 
@@ -77,19 +104,8 @@ async def test_start_errors(apify, status, body, code, ambiguous):
 async def test_lost_response_is_ambiguous(apify):
     respx.post(RUNS).mock(side_effect=httpx.ReadTimeout("x"))
     with pytest.raises(ProviderError) as e:
-        await apify.start(URL, 50)
+        await apify.start(Query(URL, 50), 60)
     assert e.value.ambiguous
-
-
-@respx.mock
-async def test_find_started(apify):
-    now = datetime.now(UTC)
-    items = [{"id": f"r{i}", "status": "RUNNING", "defaultDatasetId": f"d{i}", "defaultKeyValueStoreId": f"k{i}",
-              "startedAt": now.isoformat().replace("+00:00", "Z")} for i in (1, 2)]
-    respx.get(RUNS).respond(json={"data": {"items": items}})
-    respx.get(f"{API}/key-value-stores/k1/records/INPUT").respond(json={"postUrls": "boshqa"})
-    respx.get(f"{API}/key-value-stores/k2/records/INPUT").respond(json={"postUrls": URL})
-    assert (await apify.find_started(URL, now)).run_id == "r2"
 
 
 @respx.mock
@@ -108,8 +124,10 @@ async def test_dataset_pages(apify):
         return httpx.Response(200, json=[{**ROW, "commentId": str(i)} for i in range(offset, min(2300, offset + size))])
 
     route = respx.get(f"{API}/datasets/d1/items").mock(side_effect=page)
-    assert len([i async for i in apify.items("d1", 5000)]) == 2300 and route.call_count == 3
-    assert len([i async for i in apify.items("d1", 50)]) == 50
+    items, read = await apify.items("d1", 0)
+    assert len(items) == read == 2300 and route.call_count == 3
+    items, read = await apify.items("d1", 2290)
+    assert [i.comment_id for i in items] == [str(i) for i in range(2290, 2300)] and read == 10
 
 
 @respx.mock

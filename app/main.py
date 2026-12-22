@@ -46,8 +46,14 @@ def make_provider(settings: Settings) -> CommentProvider:
     if settings.provider == "mock":
         return MockProvider(settings.mock_delay)
     return ApifyProvider(
-        settings.apify_token, settings.apify_actor, settings.run_timeout_seconds, settings.apify_cost_per_1000
+        settings.apify_token, settings.apify_actor, settings.apify_cost_per_1000
     )
+
+
+def make_backup(settings: Settings) -> CommentProvider | None:
+    if settings.provider == "mock" or not settings.apify_backup_actor:
+        return None
+    return ApifyProvider(settings.apify_token, settings.apify_backup_actor, settings.apify_backup_cost_per_1000)
 
 
 @asynccontextmanager
@@ -57,7 +63,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     avatars = AvatarService()
     telegram = Telegram(settings, avatars)
     provider = make_provider(settings)
-    jobs = JobManager(provider, settings, telegram)
+    backup = make_backup(settings)
+    jobs = JobManager(provider, settings, telegram, backup)
     telegram.jobs = jobs
     app.state.avatars, app.state.telegram, app.state.jobs = avatars, telegram, jobs
     app.state.updates = set()
@@ -70,6 +77,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await asyncio.gather(*background, *app.state.updates, return_exceptions=True)
     await jobs.shutdown()
     await provider.close()
+    if backup:
+        await backup.close()
     await avatars.close()
     await telegram.close()
     await engine.dispose()

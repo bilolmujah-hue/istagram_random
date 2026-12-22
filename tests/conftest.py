@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 os.environ.update(
     DATABASE_URL=os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:54329/ir_test"),
     BOT_TOKEN="123456:TEST-TOKEN", WEBHOOK_SECRET="test-webhook-secret-123", ADMIN_IDS="1", PROVIDER="mock",
-    MOCK_DELAY="0.05", WEBAPP_URL="http://test", MAX_COMMENTS="5000", DAILY_LIMIT_PER_USER="5",
+    MOCK_DELAY="0.05", WEBAPP_URL="http://test", TARGET_USERS="1000", MAX_PAID_COMMENTS="1500", DAILY_LIMIT_PER_USER="5",
     DAILY_LIMIT_GLOBAL="100", APIFY_TOKEN="", ENVIRONMENT="test",
 )
 
@@ -93,8 +93,7 @@ async def client(_schema):
         app.state.sent = session
         jobs = app.state.jobs
         jobs.provider.poll_interval = 0.02
-        jobs.start_retry_delay = jobs.lookup_delay = 0.01
-        jobs.start_grace = 0.05
+        jobs.lease_poll = 0.02
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
             yield c
 

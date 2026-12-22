@@ -68,7 +68,20 @@ class Run(Base):
     comments_count: Mapped[int | None] = mapped_column(BigInteger)
     owner_username: Mapped[str | None] = mapped_column(String(64))
     is_partial: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
-    # Faqat bir qismi olingan va u yangidan eskiga tartibda kelgani tekshirilgan
+    target_users: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
+    paid_count: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
+    # Qanday olingani (app/services/pool.py), necha xil kundan va nega to'xtagani
+    method: Mapped[str | None] = mapped_column(String(16))
+    days: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
+    stop_reason: Mapped[str | None] = mapped_column(String(16))
+    # Ochilgan har bir pullik so'rov: qayta ishga tushganda davom ettirish va pul hisobi uchun
+    parts: Mapped[list[Any]] = mapped_column(server_default=text("'[]'"), default=list)
+    # Sharlarga chiziladigan odamlar: [{"username", "avatar_url"}]
+    preview: Mapped[list[Any]] = mapped_column(server_default=text("'[]'"), default=list)
+    # Run'ni bir vaqtda faqat bitta jarayon yuritadi
+    worker: Mapped[str | None] = mapped_column(String(32))
+    heartbeat_at: Mapped[datetime | None]
+    # Eski (100 talik) tanlovlar uchun: eng yangi kommentlar edi
     is_newest: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
     cost_usd: Mapped[float] = mapped_column(Float, default=0)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -115,6 +128,7 @@ class Comment(Base):
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
     comment_id: Mapped[str] = mapped_column(String(64))
     username: Mapped[str] = mapped_column(String(64))
+    owner_id: Mapped[str | None] = mapped_column(String(32))
     avatar_url: Mapped[str | None] = mapped_column(Text)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     text: Mapped[str] = mapped_column(Text, default="")
@@ -147,6 +161,9 @@ class Draw(Base):
     comments_count: Mapped[int | None] = mapped_column(BigInteger)
     winners: Mapped[list[Any]]
     reserves: Mapped[list[Any]]
+    people: Mapped[int | None] = mapped_column(Integer)  # tanlovga olingan hamma odam
+    method: Mapped[str | None] = mapped_column(String(16))
+    days: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
     is_newest: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
     is_tie: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

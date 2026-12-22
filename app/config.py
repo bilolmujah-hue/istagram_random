@@ -12,26 +12,28 @@ class Settings(BaseSettings):
 
     bot_token: str = ""
     apify_token: str = ""
-    apify_actor: str = "luzivanlt/instagram-comments-scraper"
+    apify_actor: str = "laptime/instagram-comments-scraper"
+    apify_backup_actor: str = "luzivanlt/instagram-comments-scraper"
     database_url: str = "postgresql://postgres:postgres@localhost:5432/instagram_random"
     webapp_url: str = "http://localhost:8000"
     webhook_secret: str = ""
     admin_ids: str = ""
     provider: Literal["apify", "mock"] = "apify"
-    max_comments: int = 100
+    target_users: int = 1000
+    max_paid_comments: int = 1500
     daily_limit_per_user: int = 5
-    daily_limit_global: int = 100
+    daily_limit_global: int = 10
 
     environment: str = ""
     railway_environment_name: str = ""
     cache_minutes: int = 30
     comments_ttl_days: int = 7
     run_timeout_seconds: int = 300
-    apify_cost_per_1000: float = 0.40
-    apify_cost_per_run: float = 0.001
+    apify_cost_per_1000: float = 0.25
+    apify_backup_cost_per_1000: float = 0.40
     mock_delay: float = 6.0
 
-    @field_validator("bot_token", "apify_token", "webhook_secret", "apify_actor", mode="before")
+    @field_validator("bot_token", "apify_token", "webhook_secret", "apify_actor", "apify_backup_actor", mode="before")
     @classmethod
     def _strip(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
@@ -42,12 +44,12 @@ class Settings(BaseSettings):
         value = value.strip().rstrip("/")
         return value if value.startswith(("http://", "https://")) else f"https://{value}"
 
-    @field_validator("max_comments")
+    @field_validator("target_users", "max_paid_comments")
     @classmethod
     def _max(cls, value: int) -> int:
         # 0 Apify'da "hammasi" degani, shuning uchun hech qachon ruxsat berilmaydi.
         if not 1 <= value <= APIFY_MAX_COMMENTS:
-            raise ValueError(f"MAX_COMMENTS 1 va {APIFY_MAX_COMMENTS} orasida bo'lishi kerak")
+            raise ValueError(f"TARGET_USERS va MAX_PAID_COMMENTS 1 va {APIFY_MAX_COMMENTS} orasida bo'lishi kerak")
         return value
 
     @property

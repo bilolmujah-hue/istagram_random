@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.auth import CurrentUser, DbSession
 from app.config import get_settings
 from app.errors import AppError
 from app.links import parse_link
-from app.models import ACTIVE, Analysis, Comment, Draw
+from app.models import ACTIVE, Analysis, Draw
 from app.schemas import (
     AnalysisOut,
     BotOut,
@@ -20,6 +20,7 @@ from app.schemas import (
     DrawBrief,
     DrawIn,
     DrawOut,
+    FaceOut,
     MeOut,
     OkOut,
     SubmitIn,
@@ -28,9 +29,10 @@ from app.schemas import (
 from app.services.analyses import get_owned, get_ready, submit
 from app.services.avatars import proxied, signature_ok
 from app.services.draws import create_draw, load_entries, mode_filters, total_attempts
+from app.services.jobs import PREVIEW
 from app.services.limits import get_limits, used_today
 from app.services.ratelimit import throttle
-from app.services.selection import apply_filters, count_people, top_liked
+from app.services.selection import apply_filters, count_people, one_per_person, top_liked
 
 router = APIRouter(prefix="/api")
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -44,7 +46,7 @@ async def me(user: CurrentUser, session: DbSession) -> MeOut:
         id=user.id, first_name=user.first_name, is_admin=user.id in get_settings().admins,
         used_today=(await used_today(session, user.id))[0],
         daily_limit=user.daily_limit if user.daily_limit is not None else limits["daily_limit_per_user"],
-        max_comments=limits["max_comments"],
+        target_users=limits["target_users"],
     )
 
 
@@ -72,7 +74,7 @@ async def read_analysis(analysis_id: uuid.UUID, user: CurrentUser, session: DbSe
     if analysis.viewed_at is None and analysis.run.status not in ACTIVE:
         analysis.viewed_at = datetime.now(UTC)
         await session.commit()
-    return AnalysisOut.of(analysis)
+    return AnalysisOut.of(analysis, faces=True)
 
 
 @router.post("/analyses/{analysis_id}/refresh", response_model=AnalysisOut)
@@ -98,23 +100,13 @@ async def list_comments(
     zero: bool = False, limit: Limit = 30, offset: Offset = 0,
 ) -> CommentsOut:
     analysis = await get_ready(session, user, analysis_id)
-    where = [Comment.run_id == analysis.run_id]
+    entries = await load_entries(session, analysis.run_id)
     if zero:
-        where.append(Comment.likes == 0)
-    if q := q.strip():
-        where.append(
-            Comment.text.icontains(q, autoescape=True) | Comment.username.icontains(q.lstrip("@"), autoescape=True)
-        )
-    order = {
-        "likes": [Comment.likes.desc(), Comment.posted_at.asc().nulls_last()],
-        "new": [Comment.posted_at.desc().nulls_last()],
-        "old": [Comment.posted_at.asc().nulls_last()],
-    }[sort]
-    total = await session.scalar(select(func.count()).select_from(Comment).where(*where))
-    rows = await session.scalars(
-        select(Comment).where(*where).order_by(*order, Comment.id).limit(limit).offset(offset)
-    )
-    return CommentsOut(items=[CommentOut.of(c) for c in rows], total=total or 0)
+        entries = [e for e in entries if e.likes == 0]
+    if q := q.strip().casefold():
+        entries = [e for e in entries if q in e.text.casefold() or q.lstrip("@") in e.username]
+    people = one_per_person(entries, sort)  # har odam bir marta
+    return CommentsOut(items=[CommentOut.of(e) for e in people[offset : offset + limit]], total=len(people))
 
 
 @router.get("/analyses/{analysis_id}/top", response_model=TopOut)
@@ -145,8 +137,11 @@ async def make_draw(
     out = DrawOut.of(draw, await total_attempts(session, draw), get_settings().webapp_url)
     if body.mode != "top_likes":
         pool = apply_filters(await load_entries(session, analysis.run_id), mode_filters(body.mode, body.filters))
-        names = list({e.username for e in pool})
-        out.reel = random.sample(names, min(100, len(names)))
+        people = list({e.person: e for e in pool}.values())
+        out.reel = [
+            FaceOut(username=e.username, avatar=proxied(e.avatar_url))
+            for e in random.sample(people, min(PREVIEW, len(people)))
+        ]
     return out
 
 

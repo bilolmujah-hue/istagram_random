@@ -2,7 +2,7 @@
 
 import re
 import secrets
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -26,6 +26,11 @@ class Entry:
     posted_at: datetime | None
     avatar_url: str | None = None
     is_verified: bool = False
+    owner_id: str | None = None
+
+    @property
+    def person(self) -> str:
+        return self.owner_id or self.username
 
 
 def clean_username(value: str) -> str:
@@ -40,7 +45,6 @@ def normalize(value: str) -> str:
 class Filters(BaseModel):
     winners: int = Field(1, ge=1, le=10)
     reserves: int = Field(0, ge=0, le=5)
-    unique_people: bool = True
     exclude_owner: bool = False
     owner_username: str = Field("", max_length=100)
     keywords: list[str] = Field(default_factory=list, max_length=20)
@@ -102,47 +106,52 @@ def apply_filters(entries: Iterable[Entry], filters: Filters) -> list[Entry]:
 
 
 def count_people(entries: Iterable[Entry]) -> int:
-    return len({e.username for e in entries})
+    return len({e.person for e in entries})
 
 
 def pick(entries: Iterable[Entry], filters: Filters, previous: Collection[str] = ()) -> Outcome:
-    """Tasodifiy tanlov.
+    """Tasodifiy tanlov: har odam bitta imkoniyat, nechta komment yozganidan qat'i nazar.
 
-    unique_people yoqilgan: har odam teng imkoniyatga ega.
-    O'chirilgan: har komment bitta imkoniyat, lekin bitta odam bir tanlovda ikki marta yutmaydi.
+    previous - oldin chiqqanlarning username yoki ID'lari.
     """
     eligible = apply_filters(entries, filters)
     if not eligible:
         raise AppError("no_participants")
-    pool = [e for e in eligible if e.username not in previous] if previous else eligible
+    pool = [e for e in eligible if e.username not in previous and e.person not in previous]
     if not pool:
         raise AppError("all_drawn")
-    by_user: dict[str, list[Entry]] = {}
+    people: dict[str, list[Entry]] = {}
     for entry in pool:
-        by_user.setdefault(entry.username, []).append(entry)
+        people.setdefault(entry.person, []).append(entry)
     need = filters.winners + filters.reserves
-    if need > len(by_user):
+    if need > len(people):
         left = "Qolgan mos" if previous else "Mos"
         raise AppError(
             "too_many_winners",
-            f"{left} ishtirokchilar {len(by_user)} ta, siz esa {need} ta (g‘olib va zaxira) so‘radingiz. "
+            f"{left} ishtirokchilar {len(people)} ta, siz esa {need} ta (g‘olib va zaxira) so‘radingiz. "
             "Sonini kamaytiring yoki shartlarni yumshating.",
         )
-    if filters.unique_people:
-        chosen = [_rng.choice(by_user[u]) for u in _rng.sample(list(by_user), need)]
-    else:
-        chosen, seen = [], set()
-        for entry in _rng.sample(pool, len(pool)):
-            if entry.username not in seen:
-                seen.add(entry.username)
-                chosen.append(entry)
-                if len(chosen) == need:
-                    break
-    return Outcome(chosen[: filters.winners], chosen[filters.winners :], len(by_user), len(pool))
+    chosen = [_rng.choice(people[p]) for p in _rng.sample(list(people), need)]
+    return Outcome(chosen[: filters.winners], chosen[filters.winners :], len(people), len(pool))
+
+
+ORDER: dict[str, Callable[[Entry], Any]] = {
+    "likes": lambda e: (-e.likes, e.posted_at or _LATE, e.comment_id),
+    "new": lambda e: (-e.posted_at.timestamp() if e.posted_at else 0, e.comment_id),
+    "old": lambda e: (e.posted_at or _LATE, e.comment_id),
+}
+
+
+def one_per_person(entries: Iterable[Entry], order: str) -> list[Entry]:
+    """Tartiblangan ro'yxat; har odamning faqat birinchi (shu tartibdagi eng yaxshi) kommenti qoladi."""
+    first: dict[str, Entry] = {}
+    for entry in sorted(entries, key=ORDER[order]):
+        first.setdefault(entry.person, entry)
+    return list(first.values())
 
 
 def top_liked(entries: Iterable[Entry], size: int = 10) -> tuple[list[Entry], bool]:
-    ranked = sorted(entries, key=lambda e: (-e.likes, e.posted_at or _LATE, e.comment_id))[:size]
+    ranked = one_per_person(entries, "likes")[:size]
     return ranked, len(ranked) > 1 and ranked[0].likes == ranked[1].likes
 
 
@@ -150,6 +159,7 @@ def snapshot(entry: Entry) -> dict[str, Any]:
     return {
         "comment_id": entry.comment_id,
         "username": entry.username,
+        "owner_id": entry.owner_id,
         "text": entry.text,
         "likes": entry.likes,
         "posted_at": entry.posted_at.isoformat() if entry.posted_at else None,

@@ -5,10 +5,10 @@ import { num } from "../lib/format";
 import { haptic } from "../lib/tg";
 import { Sheet, Stepper, Toggle, useToast } from "./ui";
 
-type Form = Omit<Filters, "keywords" | "exclude_usernames" | "max_likes"> & { keywords: string; exclude_usernames: string };
+type Form = Omit<Filters, "keywords" | "exclude_usernames" | "max_likes" | "unique_people"> & { keywords: string; exclude_usernames: string };
 const list = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 const START: Form = {
-  winners: 1, reserves: 0, unique_people: true, exclude_owner: false, owner_username: "", keywords: "", min_mentions: 0, min_likes: 0, exclude_usernames: "",
+  winners: 1, reserves: 0, exclude_owner: false, owner_username: "", keywords: "", min_mentions: 0, min_likes: 0, exclude_usernames: "",
 };
 const toFilters = (f: Form) => ({
   ...f, exclude_owner: f.exclude_owner && Boolean(f.owner_username.trim()), keywords: list(f.keywords),
@@ -19,9 +19,12 @@ export function FiltersSheet({ analysis, mode, open, onClose }: { analysis: Anal
   const key = `ir:filters:${analysis.shortcode}:${mode}`;
   const [form, setForm] = useState<Form>(() => {
     const base = { ...START, owner_username: analysis.owner_username ?? "" };
-    try { return { ...base, ...JSON.parse(localStorage.getItem(key) ?? "{}") }; } catch { return base; }
+    try {
+      const { unique_people: _, ...saved } = JSON.parse(localStorage.getItem(key) ?? "{}");
+      return { ...base, ...saved };
+    } catch { return base; }
   });
-  const [more, setMore] = useState(() => JSON.stringify({ ...form, winners: 1, reserves: 0, unique_people: true, owner_username: "" }) !== JSON.stringify(START));
+  const [more, setMore] = useState(() => JSON.stringify({ ...form, winners: 1, reserves: 0, owner_username: "" }) !== JSON.stringify(START));
   const [count, setCount] = useState<{ people: number; comments: number } | null>(null);
   const [error, setError] = useState<AppErr | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,8 +81,7 @@ export function FiltersSheet({ analysis, mode, open, onClose }: { analysis: Anal
       <div className="rows">
         <Stepper label="G‘oliblar soni" value={form.winners} min={1} max={10} onChange={(v) => set("winners", v)} />
         <Stepper label="Zaxira g‘oliblar" value={form.reserves} min={0} max={5} onChange={(v) => set("reserves", v)} />
-        <Toggle label="Bir odam, bitta imkoniyat" hint={form.unique_people ? "Ko‘p komment yozgan ham teng qatnashadi" : "Har bir komment alohida imkoniyat"}
-          value={form.unique_people} onChange={(v) => set("unique_people", v)} />
+        <p className="flex min-h-[64px] flex-col justify-center py-2"><span className="font-semibold">Bir odam, bitta imkoniyat</span><span className="text-sm text-muted">1000 marta yozgan ham, 1 marta yozgan ham teng</span></p>
         <button className="link w-full justify-between" style={{ minHeight: 60 }} aria-expanded={more} onClick={() => setMore(!more)}>
           Qo‘shimcha shartlar <span aria-hidden className={`text-xl transition-transform ${more ? "rotate-180" : ""}`}>⌄</span>
         </button>

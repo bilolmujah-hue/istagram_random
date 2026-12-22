@@ -23,7 +23,7 @@ function List<T>({ path, empty, row }: { path: string; empty: [string, string]; 
 }
 
 export function History() {
-  useDrum("idle", 0.1, 0.2, false);
+  useDrum("idle", 0.1, 0.2, { visible: false });
   const [tab, setTab] = useState<"draws" | "analyses">("draws");
   return (
     <main className="page page-list">

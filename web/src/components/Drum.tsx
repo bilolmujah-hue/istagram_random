@@ -1,6 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { isWide, place, reducedMotion, useStage } from "../lib/stage";
+import { letterOf, toneOf } from "../lib/faces";
+import { isWide, MAX_BALLS, onDrop, place, reducedMotion, useStage, type Face } from "../lib/stage";
 import { insets } from "../lib/tg";
+import { Arrivals } from "./Arrivals";
+import { Avatar } from "./ui";
 
 const DrumScene = lazy(() => import("./DrumScene"));
 
@@ -28,42 +31,62 @@ class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { fa
 const PAINT = ["#ffb726", "#26d0ce", "#eef2ff", "#3d63f0"];
 const SPOTS = [[24, 62], [40, 74], [57, 76], [72, 64], [33, 50], [50, 58], [66, 48], [46, 38], [60, 30], [30, 34], [18, 46], [76, 40]];
 
-/** WebGL'siz yengil ko'rinish: bir xil g'oya, faqat CSS. */
+/** WebGL'siz yengil ko'rinish: o'sha sahna, faqat CSS va kam shar bilan. */
 function CssDrum() {
   const stage = useStage();
-  const { mode } = stage;
+  const { mode, phase, winner } = stage;
   const [, redraw] = useState(0);
+  const [came, setCame] = useState<Face[]>([]);
   useEffect(() => {
     const update = () => redraw((n) => n + 1);
     addEventListener("resize", update);
     return () => removeEventListener("resize", update);
   }, []);
-  const { cy, r } = place(stage, innerWidth, innerHeight, insets.top);
-  const pace = mode === "spin" ? 0.7 : mode === "collect" ? 2.6 : 5;
+  useEffect(() => {
+    if (mode !== "collect") return;
+    setCame([]);
+    return onDrop((face) => setCame((all) => [...all, face].slice(-SPOTS.length)));
+  }, [mode]);
+  const { cx, cy, r } = place(stage, innerWidth, innerHeight, insets.top);
+  const spinning = mode === "spin";
+  const faces = mode === "collect" ? came : stage.faces;
+  const pace = spinning && phase === "mix" ? 0.55 : spinning && phase !== "open" ? 1.6 : mode === "collect" ? 2.6 : 5;
+  const zoom = spinning && (phase === "mix" || phase === "slow") ? 1.12 : 1;
+  const out = winner && (mode === "won" || (spinning && (phase === "exit" || phase === "open")));
+  const opened = out && phase !== "exit" || mode === "won";
   const ball = (color: string): CSSProperties => ({
     background: `radial-gradient(circle at 34% 26%, #fff 0 5%, ${color} 34%, color-mix(in srgb, ${color} 45%, #060b2c) 100%)`,
   });
   return (
-    <div className="absolute left-1/2 transition-[top,width] duration-500" style={{ top: cy, width: r * 2, aspectRatio: 1, transform: "translate(-50%,-50%)" }}>
+    <div className="absolute transition-[top,left,width,transform] duration-500" style={{ top: cy, left: cx, width: r * 2, aspectRatio: 1, transform: `translate(-50%,-50%) scale(${zoom})` }}>
       <div className="absolute -inset-[7%] rounded-full border-[5px] border-saffron" style={{ transform: "rotateX(72deg) rotateY(-14deg)" }} />
       <div className="absolute inset-0 overflow-hidden rounded-full">
-        {SPOTS.map(([x, y], i) => (
-          <span key={i} className="absolute aspect-square w-[19%] rounded-full" style={{
-            left: `${x - 9}%`, top: `${y - 9}%`, ...ball(PAINT[i % 4]), animation: `tumble ${pace + (i % 5) * pace * 0.13}s ${-i * 0.4}s ease-in-out infinite`,
-            "--dx": `${((i * 37) % 90) - 45}%`, "--dy": `${-20 - ((i * 53) % 90)}%`,
-          } as CSSProperties} />
-        ))}
+        {SPOTS.slice(0, Math.min(SPOTS.length, mode === "collect" ? MAX_BALLS : stage.count)).map(([x, y], i) => {
+          const face = faces[i];
+          return (
+            <span key={i} className="absolute grid aspect-square w-[19%] place-items-center overflow-hidden rounded-full" style={{
+              left: `${x - 9}%`, top: `${y - 9}%`, ...ball(face ? toneOf(face.username) : PAINT[i % 4]), animation: `tumble ${pace + (i % 5) * pace * 0.13}s ${-i * 0.4}s ease-in-out infinite`,
+              "--dx": `${((i * 37) % 90) - 45}%`, "--dy": `${-20 - ((i * 53) % 90)}%`,
+            } as CSSProperties}>
+              {face && (face.avatar
+                ? <img src={face.avatar} alt="" className="size-[72%] rounded-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                : <b className="font-display text-night" style={{ fontSize: r * 0.14 }}>{letterOf(face.username)}</b>)}
+            </span>
+          );
+        })}
       </div>
       <div className="absolute inset-0 rounded-full" style={{
         background: "radial-gradient(circle at 30% 22%, rgb(255 255 255 / .5) 0 5%, transparent 17%), radial-gradient(circle, transparent 60%, rgb(143 216 255 / .5) 100%)",
         boxShadow: "inset 0 0 0 1.5px rgb(190 225 255 / .45)",
       }} />
-      {mode === "collect" && Array.from({ length: 9 }, (_, i) => (
-        <span key={i} className="absolute top-1/2 left-1/2 h-6 w-9 motion-reduce:hidden rounded-xl rounded-bl-sm" style={{
-          background: PAINT[i % 4], animation: `arrive 2.4s ${i * 0.27}s ease-in infinite backwards`,
-          "--fx": `${Math.cos(i * 0.7) * 190}px`, "--fy": `${-Math.abs(Math.sin(i * 0.7)) * 210}px`,
-        } as CSSProperties} />
-      ))}
+      {out && (
+        <div key={winner.username} className="absolute inset-0 grid place-items-center">
+          {opened && <span className="css-rays absolute size-[190%]" />}
+          <span className={`relative grid place-items-center rounded-full ${opened ? "css-open" : "css-exit"}`} style={{ width: r * 1.2, height: r * 1.2, ...ball("#ffb726") }}>
+            {opened && <span className="css-face grid place-items-center rounded-full border-[6px] border-saffron bg-bg"><Avatar src={winner.avatar} name={winner.username} size={Math.round(r * 1.14)} /></span>}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -92,6 +115,7 @@ export function Drum() {
         {webgl ? (
           <Guard fallback={css}><Suspense fallback={null}><DrumScene onSlow={() => localStorage.getItem("ir:drum") || setWebgl(false)} /></Suspense></Guard>
         ) : css}
+        {!reducedMotion() && <Arrivals />}
       </div>
     </div>
   );

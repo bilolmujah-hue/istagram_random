@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, Unidentifi
 
 from app.models import Draw
 from app.services.limits import TASHKENT
-from app.services.pool import number, picked_from
+from app.services.pool import how, number, numbers, picked_from
 
 FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 W, H = 1080, 1920
@@ -282,18 +282,21 @@ def render_card(draw: Draw, public_url: str, avatar: bytes | None = None) -> byt
 
     ImageDraw.Draw(image).line((110, 1620, W - 110, 1620), fill=(70, 92, 190), width=2)
     info = Writer(image, "Onest", 36, 500, PORCELAIN)
-    info.line(110, 1690, picked_from(draw.mode, draw.loaded_count, draw.is_newest))
-    small = Writer(image, "Onest", 30, 400, MUTED)
-    small.line(110, 1745, _date(draw.created_at))
-    people = f"{number(draw.participants)} ishtirokchi"
+    info.line(110, 1690, picked_from(draw.mode, draw.participants))
     if draw.mode != "top_likes":
-        people += f", {draw.attempt}-urinish"
-    small.line(W - 110 - small.width(people), 1745, people)
+        attempt = f"{draw.attempt}-urinish"
+        info.line(W - 110 - info.width(attempt), 1690, attempt)
+    small = Writer(image, "Onest", 30, 400, MUTED)
+    source = how(draw.method, draw.days)
+    small.line(110, 1735, numbers(draw.comments_count, draw.people or draw.participants, draw.participants))
+    small.line(110, 1776, source[0].upper() + source[1:])
+    date = _date(draw.created_at)
+    small.line(W - 110 - small.width(date), 1776, date)
     link = public_url.split("://")[-1]
     size = 30
     while size > 20 and Writer(image, "Onest", size, 600, TURQUOISE).width(link) > W - 220:
         size -= 1
-    Writer(image, "Onest", size, 600, TURQUOISE).line(110, 1815, link)
+    Writer(image, "Onest", size, 600, TURQUOISE).line(110, 1832, link)
 
     out = io.BytesIO()
     image.convert("RGB").save(out, "PNG", optimize=False, compress_level=6)

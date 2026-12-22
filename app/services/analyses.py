@@ -31,7 +31,8 @@ async def submit(
                 Run.status == "done",
                 Run.finished_at >= fresh,
                 Run.comments_deleted_at.is_(None),
-                or_(Run.max_comments >= limits["max_comments"], Run.loaded_count < Run.max_comments),
+                Run.method.is_not(None),
+                or_(Run.target_users >= limits["target_users"], Run.unique_authors < Run.target_users),
             )
             .order_by(Run.finished_at.desc())
             .limit(1)
@@ -41,7 +42,7 @@ async def submit(
         await check_limits(session, user, limits)
         run = Run(
             id=uuid.uuid4(), shortcode=link.shortcode, url=link.url, requested_by=user.id,
-            max_comments=limits["max_comments"], owner_username=link.owner,
+            target_users=limits["target_users"], max_comments=limits["max_paid_comments"], owner_username=link.owner,
         )
         session.add(run)
         await session.flush()

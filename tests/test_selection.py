@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.errors import AppError
-from app.services.selection import Entry, Filters, apply_filters, count_people, mentions, pick, top_liked
+from app.services.selection import Entry, Filters, apply_filters, count_people, mentions, one_per_person, pick, top_liked
 
 T = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -42,15 +42,21 @@ def test_one_person_one_chance():
     data = [e(i, "spam") for i in range(99)] + [e(100, "halol")]
     wins = Counter(pick(data, Filters()).winners[0].username for _ in range(2000))
     assert 850 < wins["halol"] < 1150  # 50/50, 100 dan 1 emas
-    wins = Counter(pick(data, Filters(unique_people=False)).winners[0].username for _ in range(2000))
-    assert wins["halol"] < 80
+    wins = Counter(pick(data, Filters(**{"unique_people": False})).winners[0].username for _ in range(2000))
+    assert wins["halol"] > 850  # eski sozlama ham adolatni o'chira olmaydi
 
 
-@pytest.mark.parametrize("unique", [True, False])
-def test_nobody_wins_twice(unique):
+def test_same_owner_id_is_one_person():
+    data = [Entry(str(i), f"nom{i}", "x", i, T, owner_id="7") for i in range(50)] + [Entry("z", "halol", "x", 0, T, owner_id="8")]
+    assert count_people(data) == 2 and pick(data, Filters()).participants == 2
+    assert pick(data, Filters(), {"7"}).winners[0].username == "halol"
+    assert [e.username for e in one_per_person(data, "likes")] == ["nom49", "halol"]
+
+
+def test_nobody_wins_twice():
     data = [e(i, f"u{i % 8}") for i in range(80)]
     for _ in range(100):
-        out = pick(data, Filters(winners=5, reserves=3, unique_people=unique))
+        out = pick(data, Filters(winners=5, reserves=3))
         assert len(out.winners) == 5 and len(out.reserves) == 3
         assert len(set(users(out.winners + out.reserves))) == 8
         assert out.participants == 8 and out.eligible_comments == 80
@@ -81,7 +87,9 @@ def test_top_tie_goes_to_earlier():
     ranked, tie = top_liked(data)
     assert users(ranked) == ["oldin", "kech", "kam"] and tie
     assert top_liked(data[1:])[1] is False
-    assert len(top_liked([e(i, "x", likes=i) for i in range(30)])[0]) == 10
+    assert len(top_liked([e(i, f"u{i}", likes=i) for i in range(30)])[0]) == 10
+    ranked, tie = top_liked([e(i, "x", likes=9) for i in range(30)])  # bitta odam top'ni to'ldirmaydi
+    assert len(ranked) == 1 and not tie
 
 
 def test_zero_likes():

@@ -73,24 +73,25 @@
   }
   .page > h1:first-child, .page > header:first-child { padding-right: 52px; }
   .drum-gap { flex: none; height: calc(var(--gap) - var(--safe-top) * 0.55); }
-  .corner {
-    position: absolute; z-index: 20; top: calc(10px + var(--safe-top)); right: calc(var(--side) - 8px); width: 44px; height: 44px;
-    display: grid; place-items: center; border-radius: 14px; color: var(--ink); background: color-mix(in srgb, var(--surface) 72%, transparent);
+  .corner { position: absolute; z-index: 20; top: calc(10px + var(--safe-top)); right: calc(var(--side) - 8px); display: flex; gap: 8px; }
+  .corner button {
+    width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; color: var(--ink);
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
   }
-  .corner:hover { background: var(--surface-2); }
+  .corner button:hover { background: var(--surface-2); }
+  .corner button[aria-pressed="true"] { color: var(--night); background: var(--saffron); }
   .shell { position: relative; }
   @media (min-width: 900px) and (min-height: 480px) {
-    .shell { min-height: 100svh; display: grid; place-items: center; padding-block: calc(24px + var(--safe-top)) calc(24px + var(--safe-bottom)); }
-    .corner { top: calc(16px + var(--safe-top)); right: 20px; }
+    .shell { min-height: 100svh; display: grid; align-items: center; justify-items: end; padding-block: calc(24px + var(--safe-top)) calc(24px + var(--safe-bottom)); }
+    .corner { top: calc(16px + var(--safe-top)); right: 16px; flex-direction: column; }
     .page {
-      min-height: 0; padding: 34px 38px 38px; max-width: 540px; border-radius: 34px; border: 1px solid var(--line);
+      /* Shar chapda, karta o'ngda: o'lchamlar lib/stage.ts dagi place() bilan bir xil */
+      min-height: 0; padding: 34px 38px 38px; max-width: 540px; margin: 0 max(76px, 6vw) 0 0; border-radius: 34px; border: 1px solid var(--line);
       background: color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter: blur(18px); box-shadow: 0 40px 90px -30px rgb(3 8 40 / 0.55);
     }
     .page > h1:first-child, .page > header:first-child { padding-right: 0; }
     .drum-gap { display: none; }
-    .low { align-self: end; }
-    .page-split { max-width: 1040px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 56px; align-items: start; }
-    .page-list { align-self: start; max-width: 1120px; background: none; border: 0; box-shadow: none; backdrop-filter: none; padding-top: 0; }
+    .page-list { align-self: start; justify-self: center; margin: 0 auto; max-width: 1120px; background: none; border: 0; box-shadow: none; backdrop-filter: none; padding-top: 0; }
     .rows-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
     .rows-grid > * { border-top: 0 !important; border-bottom: 1px solid var(--line); }
   }
@@ -98,7 +99,6 @@
     .page { max-width: 580px; }
     .page-list { max-width: 1480px; }
     .rows-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .page-split { max-width: 1180px; }
   }
   /* Bosiladigan, qalin tugma: lotereya apparatidagi kabi */
   .key {
@@ -133,7 +133,16 @@
 }
 @keyframes sweep { to { background-position: -220% 0; } }
 @keyframes tumble { 0% { transform: translate(0, 0); } 30% { transform: translate(var(--dx), var(--dy)); } 65% { transform: translate(calc(var(--dx) * -0.7), calc(var(--dy) * 0.5)); } 100% { transform: translate(0, 0); } }
-@keyframes arrive { 0% { transform: translate(var(--fx), var(--fy)) scale(1); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translate(0, 0) scale(0.3); opacity: 0; } }
+/* Yengil (WebGL'siz) ko'rinishda g'olib shari */
+.css-rays {
+  background: repeating-conic-gradient(rgb(255 190 60 / 0.55) 0 7deg, transparent 9deg 20deg); border-radius: 50%;
+  mask-image: radial-gradient(circle, #000 25%, transparent 68%); animation: turn 24s linear infinite;
+}
+.css-exit { animation: exit 1.35s cubic-bezier(0.5, 0, 0.3, 1) both; }
+.css-face { animation: reveal 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes exit { 0% { transform: translateY(60%) scale(0.16); } 45% { transform: translate(35%, 125%) scale(0.2); } 100% { transform: none; } }
+@keyframes reveal { from { transform: scale(0.1); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0.001s !important; scroll-behavior: auto !important; }
 }

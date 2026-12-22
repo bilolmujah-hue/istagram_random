@@ -21,7 +21,7 @@ async def delete_old_comments() -> int:
         ))
         if ids:
             await session.execute(delete(Comment).where(Comment.run_id.in_(ids)))
-            await session.execute(update(Run).where(Run.id.in_(ids)).values(comments_deleted_at=datetime.now(UTC)))
+            await session.execute(update(Run).where(Run.id.in_(ids)).values(comments_deleted_at=datetime.now(UTC), preview=[]))
             await session.commit()
             forget_entries(ids)
     return len(ids)

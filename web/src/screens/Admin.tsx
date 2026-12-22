@@ -7,12 +7,12 @@ import { useDrum } from "../lib/stage";
 import { haptic, openLink } from "../lib/tg";
 
 const LIMITS: [keyof Limits, string][] = [
-  ["daily_limit_per_user", "Bir odamga kuniga tahlil"], ["daily_limit_global", "Hammaga kuniga tahlil"], ["max_comments", "Bitta postdan komment"],
+  ["daily_limit_per_user", "Bir odamga kuniga tahlil"], ["daily_limit_global", "Hammaga kuniga tahlil"], ["target_users", "Bitta tanlovga odam"], ["max_paid_comments", "Bitta tahlilga pullik komment"],
 ];
 const digits = (s: string) => s.replace(/\D/g, "").slice(0, 7);
 
 export function Admin() {
-  useDrum("idle", 0.1, 0.2, false);
+  useDrum("idle", 0.1, 0.2, { visible: false });
   const { data, error, reload } = useGet<Data>("/admin");
   if (error) return <main className="page"><ErrorView error={error} onRetry={reload} /></main>;
   if (!data) return <main className="page"><Skeletons count={6} height={80} /></main>;
@@ -63,7 +63,7 @@ function LimitForm({ limits }: { limits: Limits }) {
     } catch (e) { toast(errorOf(e).message, true); }
     setBusy(false);
   }
-  const max = Number(form.max_comments);
+  const max = Number(form.max_paid_comments);
   return (
     <section className="mt-8">
       <h2 className="text-lg">Limitlar</h2>
@@ -72,7 +72,7 @@ function LimitForm({ limits }: { limits: Limits }) {
           <input className="field text-right" style={{ width: 110, minHeight: 46 }} inputMode="numeric" value={form[key]} onChange={(e) => setForm({ ...form, [key]: digits(e.target.value) })} />
         </label>
       ))}
-      <p className="mb-3 text-sm text-muted">Bitta tahlil eng ko‘pi bilan taxminan ${(max * 0.0004 + 0.001).toFixed(2)} turadi.</p>
+      <p className="mb-3 text-sm text-muted">Bitta tahlil eng ko‘pi bilan taxminan ${(max * 0.00025 + 0.0014).toFixed(2)} turadi.</p>
       <button className="key w-full" disabled={busy || Object.values(form).some((v) => v === "")} onClick={save}>Limitlarni saqlash</button>
     </section>
   );

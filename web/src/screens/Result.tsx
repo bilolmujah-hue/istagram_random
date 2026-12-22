@@ -3,36 +3,25 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CommentRow } from "../components/CommentRow";
-import { Reel } from "../components/Reel";
+import { party, Reel } from "../components/Reel";
 import { Avatar, ErrorView, Sheet, Skeletons, useToast } from "../components/ui";
 import { api, errorOf, type Comment, type Draw } from "../lib/api";
-import { date, num, pickedFrom, poolText, profile, short } from "../lib/format";
-import { useGet } from "../lib/hooks";
-import { isWide, reducedMotion, useDrum } from "../lib/stage";
+import { capital, date, num, numbers, people, pickedFrom, profile, short } from "../lib/format";
+import { useGet, useWide } from "../lib/hooks";
+import { useDrum, type Face } from "../lib/stage";
 import { copy, haptic, inTelegram, openLink, tg } from "../lib/tg";
-
-function party() {
-  haptic.success();
-  if (reducedMotion()) return undefined;
-  const base = { colors: ["#ffb726", "#26d0ce", "#f2f5ff", "#3d63f0"], disableForReducedMotion: true, zIndex: 30, ticks: 220 };
-  void confetti({ ...base, particleCount: 90, spread: 80, startVelocity: 42, origin: { x: 0.5, y: 0.34 } });
-  return window.setTimeout(() => {
-    void confetti({ ...base, particleCount: 45, angle: 60, spread: 60, origin: { x: 0, y: 0.6 } });
-    void confetti({ ...base, particleCount: 45, angle: 120, spread: 60, origin: { x: 1, y: 0.6 } });
-  }, 220);
-}
 
 export function Result() {
   const id = useParams().id!;
   const location = useLocation();
   const go = useNavigate();
-  const reel = (location.state as { reel?: string[] } | null)?.reel;
+  const reel = (location.state as { reel?: Face[] } | null)?.reel;
   const { data, error, reload } = useGet<Draw>(`/draws/${id}`);
   const [fresh, setFresh] = useState(false);
   if (error) return <main className="page"><ErrorView error={error} onRetry={reload} /></main>;
   if (!data || data.id !== id) return <main className="page"><div className="mt-[34svh] wide:mt-0"><Skeletons count={3} height={80} /></div></main>;
   if (reel) {
-    return <Reel key={id} count={data.loaded_count} names={reel} winner={data.winners[0].username} onDone={() => { setFresh(true); go(".", { replace: true, state: null }); }} />;
+    return <Reel key={id} count={data.participants} faces={reel} winners={data.winners} onDone={(shown) => { setFresh(!shown); go(".", { replace: true, state: null }); }} />;
   }
   return <Outcome key={id} draw={data} celebrate={fresh || data.mode === "top_likes"} />;
 }
@@ -41,7 +30,7 @@ export function PublicResult() {
   const id = useParams().id!;
   const { data, error, reload } = useGet<Draw>(`/public/draws/${encodeURIComponent(id)}`);
   const bot = useGet<{ username: string | null }>("/public/bot");
-  useDrum("idle", 0.17, 0.3, !data && !error);
+  useDrum("idle", 0.17, 0.3, { visible: !data && !error });
   if (error) return (
     <main className="page">
       {error.code === "not_found"
@@ -58,7 +47,7 @@ function rules(d: Draw): [string, string][] {
   const list: [string, string][] = [];
   if (d.mode === "top_likes") list.push(["Qoida", "Eng ko‘p layk, teng bo‘lsa oldinroq yozgani"]);
   else {
-    list.push(["Imkoniyat", f.unique_people ? "Har odamga bitta" : "Har kommentga bitta"]);
+    list.push(["Imkoniyat", f.unique_people === false ? "Har kommentga bitta" : "Har odamga bitta"]);
     if (d.mode === "zero_likes") list.push(["Kimlar", "Faqat layk olmagan kommentlar"]);
     if (f.exclude_owner) list.push(["Post egasi", `@${f.owner_username} qatnashmadi`]);
     if (f.keywords?.length) list.push(["Kalit so‘z", f.keywords.join(", ")]);
@@ -67,8 +56,8 @@ function rules(d: Draw): [string, string][] {
     if (f.exclude_usernames?.length) list.push(["Chiqarilganlar", f.exclude_usernames.map((u) => `@${u}`).join(", ")]);
     if (d.excluded_previous) list.push(["Takror", "Oldin chiqqanlar qatnashmadi"]);
   }
-  list.push(["Ishtirokchilar", `${num(d.participants)} ta odam`], ["Shartga mos", `${num(d.eligible_comments)} ta komment`]);
-  list.push(["Tanlovga olindi", poolText(d.loaded_count, d.is_newest)]);
+  list.push(["Qatnashdi", people(d.participants)]);
+  list.push(["Tanlovda", people(d.people)], ["Qanday olindi", capital(d.how)]);
   if (d.comments_count !== null) list.push(["Postda jami", `${short(d.comments_count)} komment`]);
   list.push(["Vaqti", date(d.created_at)], ["Tanlov ID", d.id]);
   return list;
@@ -77,13 +66,13 @@ function rules(d: Draw): [string, string][] {
 function Hero({ c, label }: { c: Comment; label: string }) {
   return (
     <>
-      <div className="flex justify-center" style={{ paddingTop: isWide(innerWidth, innerHeight) ? 0 : "max(20px, 5svh)" }}>
+      <div className="flex justify-center wide:hidden" style={{ paddingTop: "max(20px, 5svh)" }}>
         <motion.div initial={{ scale: 0.2, y: -60 }} animate={{ scale: 1, y: 0 }} transition={{ type: "spring", damping: 11, stiffness: 150 }}
           className="rounded-full border-4 border-saffron bg-bg p-1.5 shadow-[0_0_70px_rgb(255_183_38/.4)]">
           <Avatar src={c.avatar} name={c.username} size={148} />
         </motion.div>
       </div>
-      <p className="mt-5 text-center font-semibold text-muted">{label}</p>
+      <p className="mt-5 text-center font-semibold text-muted wide:mt-0">{label}</p>
       <h1 className="mt-1 text-center text-[clamp(20px,6.800vw,34px)] break-all text-saffron-ink" data-testid="winner">@{c.username}</h1>
       <blockquote className="mt-4 rounded-[24px] rounded-bl-md bg-surface px-5 py-4">
         <p className="clamp text-[17px] break-words" style={{ WebkitLineClamp: 8 }}>{c.text || "Matnsiz komment"}</p>
@@ -94,7 +83,7 @@ function Hero({ c, label }: { c: Comment; label: string }) {
 }
 
 function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?: boolean; isPublic?: boolean; bot?: string | null }) {
-  useDrum("idle", 0.2, 0.34, isWide(innerWidth, innerHeight), d.loaded_count);
+  useDrum("won", 0.2, 0.34, { visible: useWide(), count: d.people, winner: d.winners[0] });
   const go = useNavigate();
   const toast = useToast();
   const [busy, setBusy] = useState<"again" | "share" | null>(null);
@@ -141,7 +130,7 @@ function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?
   const one = d.winners.length === 1;
   const w = d.winners[0];
   return (
-    <main className="page page-split">
+    <main className="page">
       <div>
       {one ? <Hero c={w} label={d.mode === "top_likes" ? "Eng ko‘p layk yig‘gan" : "G‘olib"} /> : (
         <>
@@ -153,7 +142,8 @@ function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?
           </div>
         </>
       )}
-      <p className="mt-4 text-center font-semibold" data-testid="pool">{pickedFrom(d.mode, d.loaded_count, d.is_newest)}</p>
+      <p className="mt-4 text-center font-semibold" data-testid="pool">{pickedFrom(d.mode, d.participants)}</p>
+      <p className="mt-0.5 text-center text-[15px] text-muted" data-testid="how">{numbers(d)}. {capital(d.how)}.</p>
       {d.is_tie && <p className="mt-3 rounded-2xl bg-saffron/15 px-4 py-3 text-[15px] font-medium text-saffron-ink">Durang: ikkinchi o‘rinda ham {num(w.likes)} layk. Oldinroq yozgani birinchi bo‘ldi.</p>}
       {d.mode !== "top_likes" && (
         <p className="mt-4 text-center font-semibold"><span className="rounded-full bg-turquoise/15 px-4 py-2 text-turquoise-ink">{d.attempt}-urinish{d.total_attempts > 1 && `, jami ${d.total_attempts} ta`}</span></p>
@@ -175,12 +165,12 @@ function Outcome({ draw: d, celebrate, isPublic, bot }: { draw: Draw; celebrate?
 
       </div>
       <div>
-      {d.reserves.length > 0 && <section className="mt-7 wide:first:mt-0"><h2 className="text-lg">Zaxira g‘oliblar</h2><div className="rows">{d.reserves.map((c, i) => <CommentRow key={c.username} c={c} place={i + 1} />)}</div></section>}
+      {d.reserves.length > 0 && <section className="mt-7"><h2 className="text-lg">Zaxira g‘oliblar</h2><div className="rows">{d.reserves.map((c, i) => <CommentRow key={c.username} c={c} place={i + 1} />)}</div></section>}
       {top.data && top.data.items.length > 1 && (
-        <section className="mt-7 wide:first:mt-0"><h2 className="text-lg">Top {top.data.items.length}</h2><p className="text-sm text-muted">Yuklangan {poolText(d.loaded_count, d.is_newest)} ichida</p><div className="rows">{top.data.items.map((c, i) => <CommentRow key={c.comment_id} c={c} place={i + 1} />)}</div></section>
+        <section className="mt-7"><h2 className="text-lg">Top {top.data.items.length}</h2><p className="text-sm text-muted">Har odamning eng ko‘p layk olgan kommenti</p><div className="rows">{top.data.items.map((c, i) => <CommentRow key={c.comment_id} c={c} place={i + 1} />)}</div></section>
       )}
 
-      <section className="mt-7 wide:first:mt-0">
+      <section className="mt-7">
         <h2 className="text-lg">{isPublic ? "Tasdiqlangan natija" : "Tanlov haqida"}</h2>
         {isPublic && <p className="mt-1.5 text-[15px] text-muted">Natija serverda saqlangan. Uni tashkilotchi ham o‘zgartira yoki o‘chira olmaydi.</p>}
         <dl className="rows mt-2">
