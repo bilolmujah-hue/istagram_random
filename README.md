@@ -77,6 +77,8 @@ Tejash: bitta post natijasi 30 daqiqa qayta ishlatiladi, bir post uchun bir vaqt
 2. Domen yarating va `WEBAPP_URL` ga yozing, qolgan o'zgaruvchilarni kiriting.
 3. Migratsiya, webhook va bot menyusi har deployda o'zi sozlanadi. Tekshirish: `/health`.
 
+Servis sozlamasida healthcheck yo'li `/health` bo'lsin.
+
 Replica bitta bo'lsin: ishlar shu jarayon ichida bajariladi. Server qayta ishga tushsa, chala ishlar Apify run ID orqali davom etadi.
 
 ## Ma'lumotlar
